@@ -17,8 +17,7 @@ def isolated(monkeypatch, tmp_path):
     monkeypatch.setattr(socket.socket, 'connect', refuse)
     monkeypatch.setattr(socket, 'getaddrinfo', refuse)
     for name in ('SMTP_PASSWORD', 'NAME', 'EMAIL', 'MESSAGE', 'PHONE'):
-        monkeypatch.setenv(name, '')  # so that what a test's .env sets is undone after it
-        monkeypatch.delenv(name)
+        monkeypatch.setenv(name, 'from the environment')  # never used: only .env counts
     monkeypatch.chdir(tmp_path)
 
 

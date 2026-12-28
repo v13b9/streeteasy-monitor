@@ -52,7 +52,7 @@ def test_upgrade(tmp_path, listing):
         db = Database(path)
         [old] = db.contacted()
         assert (old['listing_id'], old['contacted_at'], old['address']) == ('7', '2024-06-18 12:00:00', '7 Old Street')
-        assert db.to_email() == []
+        assert (old['contact'], db.to_email()) == ('sent', [])
         db.record('a', 8, [listing(8)], [])  # not contacted, and stays so when opened again
 
 
@@ -62,3 +62,17 @@ def test_claim(db, listing):
     assert [db.claim('1'), db.claim('1'), db.claim('2')] == [True, False, False]
     db.release('1')
     assert (db.contacted(), db.claim('1')) == ([], True)
+
+
+def test_contact_state(db, listing):
+    """storage 1.4: what became of it; only what isn't known to be sent, or going on, can be undone"""
+    db.store([listing(1)])
+    db.claim('1')
+    assert (db.contacted()[0]['contact'], db.undo('1')) == ('started', False)  # may still be going on
+    with sqlite3.connect(db.path) as conn:
+        conn.execute("UPDATE listings SET contacted_at = datetime('now', '-5 minutes')")
+    assert (db.undo('1'), db.contacted()) == (True, [])
+    for state, undone in (('unclear', True), ('sent', False)):
+        db.claim('1')
+        db.finish('1', state)
+        assert (db.contacted()[0]['contact'], db.undo('1')) == (state, undone)

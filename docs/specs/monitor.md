@@ -15,7 +15,7 @@ never contacts anyone about a listing.
   - **WHEN** a search has run before
   - **THEN** it reads back to the newest listing it knew then, up to 20 pages
 - *1.4 Left out*
-  - **WHEN** a listing is an ad, or its address or neighborhood contains a text the search skips
+  - **WHEN** a listing is an ad, was already contacted, or its address or neighborhood contains a text the search skips
   - **THEN** it isn't sent
 - *1.5 New search beside an old one*
   - **WHEN** a search running for the first time and an older one both find a new listing

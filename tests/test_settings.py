@@ -97,9 +97,9 @@ def test_unreadable(tmp_path):
 
 
 @pytest.mark.parametrize('password', ['', 'abcd\xa0efgh'], ids=['none', 'copied with an odd space'])
-def test_no_password(tmp_path, capsys, monkeypatch, password):
+def test_no_password(tmp_path, capsys, password):
     """settings 1.4: says where the password goes"""
-    monkeypatch.setenv('SMTP_PASSWORD', password)
+    (tmp_path / '.env').write_text(f'SMTP_PASSWORD={password}\n')
     (tmp_path / 'settings.toml').write_text('[email]\nto = "a@b.c"\nuser = "a@b.c"\n[[search]]\nname = "A"')
     assert cli.main(['--folder', str(tmp_path), 'check']) == 2
     assert 'set SMTP_PASSWORD in' in capsys.readouterr().err

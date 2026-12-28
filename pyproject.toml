@@ -8,7 +8,7 @@ requires-python = ">=3.13"
 dependencies = ["requests"]
 
 [project.optional-dependencies]
-app = ["bootstrap-flask", "environs", "flask>=3.1", "flask-wtf", "timeago"]
+app = ["bootstrap-flask", "python-dotenv", "flask>=3.1", "flask-wtf", "timeago"]
 
 [project.scripts]
 streeteasy-monitor = "streeteasymonitor.cli:main"

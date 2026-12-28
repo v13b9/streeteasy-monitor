@@ -28,6 +28,11 @@ _UPGRADES = (
     CREATE TABLE searches (search TEXT PRIMARY KEY, newest INTEGER NOT NULL);
     CREATE TABLE seen (search TEXT, listing_id TEXT, PRIMARY KEY (search, listing_id)) WITHOUT ROWID;
     """,
+    # 1 to 2. What became of contacting it: started, sent or unclear.
+    """
+    ALTER TABLE listings ADD COLUMN contact TEXT;
+    UPDATE listings SET contact = 'sent' WHERE contacted_at IS NOT NULL;
+    """,
 )
 
 
@@ -82,7 +87,8 @@ class Database:
                 if not seen.fetchone():
                     _store(db, listing)
                     db.execute(
-                        'UPDATE listings SET to_email = 1 WHERE listing_id = ? AND emailed_at IS NULL',
+                        'UPDATE listings SET to_email = 1'
+                        ' WHERE listing_id = ? AND emailed_at IS NULL AND contacted_at IS NULL',
                         (str(listing.id),),
                     )
             for listing in found:
@@ -112,10 +118,10 @@ class Database:
             ).fetchall()
 
     def recent(self, count: int = 50) -> list[sqlite3.Row]:
-        """The newest listings that were sent and haven't been contacted."""
+        """The newest listings from the scheduled searches that haven't been contacted."""
         with self._open() as db:
             return db.execute(
-                'SELECT * FROM listings WHERE emailed_at IS NOT NULL AND contacted_at IS NULL'
+                'SELECT * FROM listings WHERE (to_email OR emailed_at IS NOT NULL) AND contacted_at IS NULL'
                 ' ORDER BY CAST(listing_id AS INTEGER) DESC LIMIT ?',
                 (count,),
             ).fetchall()
@@ -133,16 +139,36 @@ class Database:
             rows = [db.execute(query, (listing_id,)).fetchone() for listing_id in listing_ids]
         return [row for row in rows if row]
 
-    def claim(self, listing_id: str) -> bool:
-        """Mark a listing as contacted. False if it already was, or isn't stored: then don't contact it."""
-        claim = "UPDATE listings SET contacted_at = datetime('now') WHERE listing_id = ? AND contacted_at IS NULL"
+    def listing(self, listing_id: str) -> sqlite3.Row | None:
         with self._open() as db:
-            return db.execute(claim, (listing_id,)).rowcount == 1
+            return db.execute('SELECT * FROM listings WHERE listing_id = ?', (listing_id,)).fetchone()
+
+    def claim(self, listing_id: str) -> bool:
+        """Mark a listing as being contacted. False if it already was, or isn't stored: then don't contact it."""
+        return self._change(
+            "contacted_at = datetime('now'), contact = 'started'", 'contacted_at IS NULL', listing_id=listing_id
+        )
+
+    def finish(self, listing_id: str, contact: str) -> None:
+        """Record what became of a claim: sent or unclear."""
+        self._change('contact = :contact', 'contacted_at IS NOT NULL', listing_id=listing_id, contact=contact)
 
     def release(self, listing_id: str) -> None:
         """Undo a claim, because the message wasn't sent."""
+        self._change('contacted_at = NULL, contact = NULL', 'TRUE', listing_id=listing_id)
+
+    def undo(self, listing_id: str) -> bool:
+        """Let a listing be contacted again, unless its message was sent or may still be going out."""
+        return self._change(
+            'contacted_at = NULL, contact = NULL',
+            "(contact = 'unclear' OR contact = 'started' AND contacted_at < datetime('now', '-2 minutes'))",
+            listing_id=listing_id,
+        )
+
+    def _change(self, change: str, condition: str, **values: str) -> bool:
         with self._open() as db:
-            db.execute('UPDATE listings SET contacted_at = NULL WHERE listing_id = ?', (listing_id,))
+            done = db.execute(f'UPDATE listings SET {change} WHERE listing_id = :listing_id AND {condition}', values)
+            return done.rowcount == 1
 
 
 def _store(db: sqlite3.Connection, listing: Listing) -> None:

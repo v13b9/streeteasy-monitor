@@ -6,21 +6,14 @@
 {% block main %}
 <h1 class="h3 mt-4">StreetEasy Monitor</h1>
 {% include 'form.html' %}
+<div id="notice"></div>
 <div id="results"></div>
 
 {% if can_contact %}
-<p class="mt-4 mb-0 text-secondary">Contact sends this message as {{ sender.name }} ({{ sender.email }}): “{{ sender.message }}”</p>
+<p class="mt-4 mb-0 text-secondary">Contact sends this message as {{ sender.name }} ({{ sender.email }}, {{ sender.phone or 'no phone number' }}): “{{ sender.message }}”</p>
 {% else %}
 <div class="alert alert-info mt-4">To contact listings from here, set NAME, EMAIL and MESSAGE in the .env file and start the page again.</div>
 {% endif %}
 
-{% if recent %}
-<h2 class="h5 mt-4">New from your searches</h2>
-{{ listings.table(recent) }}
-{% endif %}
-
-{% if contacted %}
-<h2 class="h5 mt-4">Contacted</h2>
-{{ listings.table(contacted, contacted=true) }}
-{% endif %}
+<div id="lists">{{ listings.lists(recent, contacted) }}</div>
 {% endblock %}

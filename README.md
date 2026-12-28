@@ -31,10 +31,10 @@ These go in a file named `.env` next to `settings.toml`. It stays on your comput
 StreetEasy when you press Contact.
 ```
 SMTP_PASSWORD='for email alerts; Gmail needs an app password'
-NAME='your name'
-EMAIL='you@example.com'
-MESSAGE='Hi, is this apartment still available?'
-PHONE='optional'
+NAME="your name"
+EMAIL="you@example.com"
+MESSAGE="Hi, is this apartment still available?"
+# PHONE="your number, if you want to give it"
 ```
 
 ### Run it on a schedule

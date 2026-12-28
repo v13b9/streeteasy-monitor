@@ -14,7 +14,8 @@ What the monitor remembers is in a SQLite file, `data/db.sqlite3`.
   - **THEN** only those are returned, the last one contacted first
 - *1.4 Contacted once*
   - **WHEN** a listing is claimed to be contacted
-  - **THEN** that works once: not again, not for a listing that isn't stored, and again only after the claim is undone
+  - **THEN** that works once: not again, not for a listing that isn't stored, and again only after the claim is undone.
+    One whose message was sent can't be undone
 
 ## 2. Upgrade
 - *2.1 Database from 2024*

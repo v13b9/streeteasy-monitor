@@ -1,3 +1,8 @@
+{% macro contact_button(listing) %}
+<button class="btn btn-sm btn-outline-primary" hx-post="{{ url_for('contact', listing_id=listing['listing_id']) }}"
+    hx-confirm="Send your message about {{ listing['address'] }}?" hx-target="closest td" hx-disabled-elt="this">Contact</button>
+{% endmacro %}
+
 {% macro table(listings, contacted=false) %}
 <table class="table table-hover align-middle">
     <tbody>
@@ -8,11 +13,15 @@
             <td>{{ listing['bedrooms'] | beds }}</td>
             <td>{{ listing['price'] | usd }}</td>
             <td class="text-end">
-                {% if contacted %}
+                {% if not contacted %}
+                {% if can_contact %}{{ contact_button(listing) }}{% endif %}
+                {% elif listing['contact'] == 'sent' %}
                 {{ listing['contacted_at'] | format_datetime }}
-                {% elif can_contact %}
-                <button class="btn btn-sm btn-outline-primary" hx-post="{{ url_for('contact', listing_id=listing['listing_id']) }}"
-                    hx-confirm="Send your message about {{ listing['address'] }}?" hx-target="closest td" hx-disabled-elt="this">Contact</button>
+                {% else %}
+                {{ 'maybe sent' if listing['contact'] == 'unclear' else 'unfinished' }}
+                <button class="btn btn-sm btn-outline-secondary" hx-post="{{ url_for('undo', listing_id=listing['listing_id']) }}"
+                    hx-confirm="If no confirmation came from StreetEasy, it wasn’t sent. Allow contacting {{ listing['address'] }} again?"
+                    hx-target="closest td">Not sent</button>
                 {% endif %}
             </td>
         </tr>
@@ -21,9 +30,13 @@
 </table>
 {% endmacro %}
 
-{% if problem %}
-<div class="alert alert-warning mt-3">{{ problem }}</div>
-{% elif found is defined %}
-<h2 class="h5 mt-4">Search results</h2>
-{% if found %}{{ table(found) }}{% else %}<p>Nothing you haven't contacted.</p>{% endif %}
+{% macro lists(recent, contacted) %}
+{% if recent %}
+<h2 class="h5 mt-4">New from your searches</h2>
+{{ table(recent) }}
 {% endif %}
+{% if contacted %}
+<h2 class="h5 mt-4">Contacted</h2>
+{{ table(contacted, contacted=true) }}
+{% endif %}
+{% endmacro %}

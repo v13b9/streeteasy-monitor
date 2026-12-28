@@ -6,16 +6,16 @@ the web page. Nothing else sends messages.
 ## 1. Sending
 - *1.1 What is sent*
   - **WHEN** a listing is contacted
-  - **THEN** the form for that listing is opened, then sent with the name, email, message and phone from `.env`; the
-    phone may be left out
+  - **THEN** the form for that listing is opened, then sent with the name, email, message and phone from `.env`, and
+    from nowhere else; the phone may be left out. The page shows all of them
 - *1.2 Sent*
   - **WHEN** StreetEasy's answer says the message was accepted
   - **THEN** it counts as sent, and the answer's name for who gets it is returned
 - *1.3 Not sent*
   - **WHEN** the form doesn't open, or StreetEasy turns the message down
-  - **THEN** that is an error with the reason, whatever the HTTP status
+  - **THEN** that is an error with StreetEasy's reason, whatever the HTTP status
 - *1.4 Unclear*
-  - **WHEN** the message goes out but no clear answer comes back
+  - **WHEN** the message goes out but no clear answer comes back: a timeout, a server error, or one that makes no sense
   - **THEN** it is reported as maybe sent
 
 ## 2. The Contact button
@@ -28,10 +28,12 @@ the web page. Nothing else sends messages.
   - **THEN** the page says why and the listing can be contacted again
 - *2.3 Maybe sent*
   - **WHEN** it is unclear whether it was sent
-  - **THEN** the page says to check for a confirmation email, and the listing counts as contacted
+  - **THEN** the page says to check for a confirmation email, and the listing counts as contacted until someone says it
+    wasn't sent. The same goes for one the program was stopped in the middle of, after two minutes
 - *2.4 No details*
   - **WHEN** NAME, EMAIL or MESSAGE is missing from `.env`
   - **THEN** there are no Contact buttons, the page says what to set, and nothing can be sent
 - *2.5 Only this page*
   - **WHEN** another website tries to use the page
-  - **THEN** requests without the page's token, or under another host name, are refused
+  - **THEN** requests without the page's token, or under another host name, are refused, and the page can't be shown inside
+    another. The token lasts until the program restarts; the page then says to reload it

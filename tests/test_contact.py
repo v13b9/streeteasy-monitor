@@ -2,6 +2,7 @@ import json
 
 import pytest
 import requests
+from urllib3.exceptions import NewConnectionError
 
 from streeteasymonitor.contact import NotSent, Sender, Unclear, send
 
@@ -28,7 +29,9 @@ def respond(answer):
     if isinstance(answer, Exception):
         raise answer
     response = requests.Response()
-    response.status_code = answer if isinstance(answer, int) else 200
+    response.status_code, answer = answer if isinstance(answer, tuple) else (200, answer)
+    if isinstance(answer, int):
+        response.status_code, answer = answer, ''
     text = answer if isinstance(answer, str) else json.dumps({'data': {'data': answer}})
     response._content = text.encode()
     return response
@@ -70,10 +73,16 @@ def test_sent(config, name):
         ([requests.ReadTimeout()], "form didn't open"),
         (['<html>'], "form didn't open"),
         ([None], "form didn't open"),
-        ([{'code': 404, 'message': 'No such rental'}], "form didn't open"),
+        ([{'code': 404, 'message': 'No such rental'}], 'StreetEasy said: No such rental'),
+        ([OPENED | {'pageflowId': ''}], "form didn't open"),
         ([OPENED, {'code': 400, 'message': 'Invalid', 'errorFields': ['email']}], r"Invalid \['email'\]"),
-        ([OPENED, {'code': 200, 'message': None, 'errorFields': ['phone']}], r"200 \['phone'\]"),
+        ([OPENED, {'code': 200, 'message': None, 'errorFields': ['phone']}], r"said: \['phone'\]"),
+        ([OPENED, (400, {'code': 400, 'message': 'Invalid email'})], 'StreetEasy said: Invalid email'),
+        ([OPENED, '{"data": null, "errors": [{"message": "Unknown field"}]}'], 'StreetEasy said: Unknown field'),
+        ([OPENED, 403], 'HTTP 403'),
+        ([OPENED, 429], 'HTTP 429'),
         ([OPENED, requests.ConnectTimeout()], "couldn't be reached"),
+        ([OPENED, requests.ConnectionError(NewConnectionError(None, 'refused'))], "couldn't be reached"),  # ty: ignore
     ],
 )
 def test_not_sent(answers, reason):
@@ -82,7 +91,10 @@ def test_not_sent(answers, reason):
         send('7', SENDER, FakeSession(*answers))
 
 
-@pytest.mark.parametrize('answer', [500, '<html>', None, {}, requests.ReadTimeout(), requests.ConnectionError('cut')])
+@pytest.mark.parametrize(
+    'answer',
+    [500, 502, '<html>', None, {}, (500, {'code': 500}), requests.ReadTimeout(), requests.ConnectionError('cut')],
+)
 def test_unclear(answer):
     """contact 1.4: no clear answer after the message went out"""
     with pytest.raises(Unclear):

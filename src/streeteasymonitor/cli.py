@@ -25,7 +25,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def check(folder: Path) -> int:
-    from environs import Env
+    from dotenv import dotenv_values
 
     from . import monitor
     from .database import Database
@@ -35,9 +35,7 @@ def check(folder: Path) -> int:
         settings = load(folder / 'settings.toml')
         send = monitor.show
         if settings.email:
-            env = Env()
-            env.read_env(str(folder / '.env'), recurse=False)
-            password = env.str('SMTP_PASSWORD', '')
+            password = dotenv_values(folder / '.env', interpolate=False).get('SMTP_PASSWORD') or ''
             if not password or not password.isascii():
                 raise SettingsError(
                     f'to send email, set SMTP_PASSWORD in {folder / ".env"}'

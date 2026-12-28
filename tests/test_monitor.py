@@ -45,6 +45,14 @@ def test_new_listing(run):
     assert run(last(3, 2, 1), last(3, 1), searches=both)[1] == []
 
 
+def test_contacted_already(run, db, listing):
+    """monitor 1.4: a listing contacted from the web page isn't news"""
+    run(last(1))
+    db.store([listing(2)])
+    db.claim('2')
+    assert run(last(2, 1))[1] == []
+
+
 def test_reads_back(run):
     """monitor 1.3: until pages hold only older listings, within the limit"""
     run(last(50))
@@ -186,7 +194,7 @@ def test_command_emails(folder, monkeypatch):
     monkeypatch.setattr(smtplib, 'SMTP_SSL', FakeSMTP)
     with (folder / 'settings.toml').open('a') as file:
         file.write('[email]\nto = "to@example.com"\nuser = "me@example.com"\n')
-    (folder / '.env').write_text('SMTP_PASSWORD=from-env\n')
+    (folder / '.env').write_text("SMTP_PASSWORD='from-${NAME}'\n")
     assert [cli.main(['--folder', str(folder), 'check']) for _ in range(2)] == [0, 0]
-    assert ('me@example.com', 'from-env') in FakeSMTP.log
+    assert ('me@example.com', 'from-${NAME}') in FakeSMTP.log
     assert sum(1 for step in FakeSMTP.log if not isinstance(step, tuple)) == 1

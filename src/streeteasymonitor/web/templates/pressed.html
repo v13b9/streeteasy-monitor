@@ -1,0 +1,4 @@
+{% import "listings.html" as listings with context %}
+{% if state %}{{ state }}{% elif listing and can_contact and not listing['contacted_at'] %}{{ listings.contact_button(listing) }}{% endif %}
+<div id="notice" hx-swap-oob="true"><div class="alert alert-info mt-4">{% if listing %}{{ listing['address'] }}: {% endif %}{{ notice }}</div></div>
+<div id="lists" hx-swap-oob="true">{{ listings.lists(recent, contacted) }}</div>

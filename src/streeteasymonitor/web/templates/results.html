@@ -1,0 +1,7 @@
+{% import "listings.html" as listings with context %}
+{% if problem %}
+<div class="alert alert-warning mt-3">{{ problem }}</div>
+{% else %}
+<h2 class="h5 mt-4">Search results</h2>
+{% if found %}{{ listings.table(found) }}{% else %}<p>Nothing you haven't contacted.</p>{% endif %}
+{% endif %}
