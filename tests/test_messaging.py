@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
-from src.streeteasymonitor.config import Config
-from src.streeteasymonitor.messager import Messager
+from streeteasymonitor.config import Config
+from streeteasymonitor.messager import Messager
 
 OPENED = {'data': {'data': {'pageflowId': 'flow', 'replyToken': 'token'}}}
 

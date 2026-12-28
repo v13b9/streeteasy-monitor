@@ -4,16 +4,15 @@ CRON_FILE="cron.dat"
 LOG_FILE="cron.log"
 
 # find and set absolute paths
-PYTHON_PATH="$(which python)"
-PARENT_DIR="$(dirname "$PWD")"
-SCRIPT_PATH="$PARENT_DIR/main.py"
+PROGRAM="$(command -v streeteasy-monitor)" || { echo "streeteasy-monitor not found: activate its virtual environment first" >&2; exit 1; }
+COMMAND="$PROGRAM search"
 LOG_PATH="$PWD/$LOG_FILE"
 
 # set schedule
-CRON_SCHEDULE="*/8 * * * *"
+CRON_SCHEDULE="0 * * * *"
 
 write_cron_job() {
-    echo "$CRON_SCHEDULE $PYTHON_PATH $SCRIPT_PATH >> $LOG_PATH 2>&1" > "$CRON_FILE"
+    echo "$CRON_SCHEDULE $COMMAND >> $LOG_PATH 2>&1" > "$CRON_FILE"
 }
 
 # write cron job to cron.dat
