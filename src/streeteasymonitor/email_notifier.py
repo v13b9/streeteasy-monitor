@@ -20,10 +20,15 @@ class EmailNotifier:
             return False
             
         subject = f"StreetSweeper: {len(listings)} New Rental{'s' if len(listings) != 1 else ''} Found"
-        html_body = self._format_html_email(listings)
-        text_body = self._format_text_email(listings)
-        
+
         try:
+            # Check the login first, so a broken mail setup doesn't cost
+            # a round of listing page requests on every retry
+            with self._connect():
+                pass
+
+            html_body = self._format_html_email(listings)
+            text_body = self._format_text_email(listings)
             self._send_email(subject, html_body, text_body)
             print(f'{get_datetime()} Batch email sent successfully with {len(listings)} listings\n')
             return True
@@ -233,6 +238,17 @@ class EmailNotifier:
 
         return map_url
 
+    def _connect(self):
+        """Open a logged-in SMTP connection."""
+        server = smtplib.SMTP(self.smtp_server, self.smtp_port, timeout=30)
+        try:
+            server.starttls()
+            server.login(self.sender_email, self.sender_password)
+        except Exception:
+            server.close()
+            raise
+        return server
+
     def _send_email(self, subject, html_body, text_body):
         """Send email via SMTP with HTML and plain text alternatives."""
         message = MIMEMultipart('alternative')
@@ -244,7 +260,5 @@ class EmailNotifier:
         message.attach(MIMEText(text_body, 'plain'))
         message.attach(MIMEText(html_body, 'html'))
 
-        with smtplib.SMTP(self.smtp_server, self.smtp_port, timeout=30) as server:
-            server.starttls()
-            server.login(self.sender_email, self.sender_password)
+        with self._connect() as server:
             server.send_message(message)

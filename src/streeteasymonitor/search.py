@@ -7,6 +7,10 @@ from .config import Config
 from .utils import build_url, get_datetime, get_area_map
 
 
+class ScrapeError(RuntimeError):
+    """StreetEasy could not be searched, as opposed to having no new listings."""
+
+
 class Search:
     """A search based on the current session, database instance, and keyword arguments for constructing a StreetEasy search URL.
 
@@ -90,7 +94,11 @@ class Search:
         self.listings = []
 
     def fetch(self) -> list[dict[str, str]]:
-        """Check the search URL for new listings."""
+        """Check the search URL for new listings.
+
+        Raises:
+            ScrapeError: If every attempt was blocked, failed, or returned an unreadable page.
+        """
         import time
 
         print(f'Running script with parameters:\n{json.dumps(self.parameters, indent=2)}\n')
@@ -99,6 +107,8 @@ class Search:
         # Retry logic with exponential backoff
         max_retries = 3
         retry_delay = 2  # seconds
+
+        failure = None
 
         for attempt in range(max_retries):
             try:
@@ -120,8 +130,10 @@ class Search:
                 if self.r.status_code == 200:
                     parser = Parser(self.r.content, self.db, self.kwargs)
                     self.listings = parser.listings
+                    failure = None
                     break  # Success, exit retry loop
-                elif self.r.status_code in [403, 429]:
+                failure = f'StreetEasy returned status code {self.r.status_code}'
+                if self.r.status_code in [403, 429]:
                     print(f'{get_datetime()} Error: Received status code {self.r.status_code}')
                     if attempt < max_retries - 1:
                         print(f'{get_datetime()} Will retry with exponential backoff...\n')
@@ -133,14 +145,17 @@ class Search:
                     break
                     
             except Exception as e:
+                failure = str(e) or type(e).__name__
                 print(f'{get_datetime()} Error fetching listings: {e}')
                 if attempt < max_retries - 1:
                     print(f'{get_datetime()} Will retry...\n')
                     continue
                 else:
                     print(f'{get_datetime()} Max retries reached.\n')
-                    self.listings = []
                     break
+
+        if failure:
+            raise ScrapeError(f'Search failed: {failure}')
 
         if not self.listings:
             print(f'{get_datetime()} No new listings.\n')
@@ -288,11 +303,26 @@ class Parser:
 
         return True
 
+    def has_no_results_message(self) -> bool:
+        """Check whether StreetEasy says the search matched nothing."""
+        return any(
+            heading.get_text(strip=True).lower() == 'no results'
+            for heading in self.soup.find_all(['h1', 'h2', 'h3'])
+        )
+
     @property
     def listings(self) -> dict[str, str]:
         """Return all parsed and filtered listings."""
         # Updated selector for new CSS modules-based class names
         cards = self.soup.find_all('li', class_=re.compile(r'ListingCardsList_listCardWrapper'))
-        parsed = [self.parse(card) for card in cards if self.parse(card) is not None]
+        parsed = [listing for card in cards if (listing := self.parse(card)) is not None]
+
+        # Nothing readable: fine if the page says so, otherwise it's a
+        # challenge page or StreetEasy changed its layout
+        if not parsed and (cards or not self.has_no_results_message()):
+            raise ScrapeError(
+                f'could not read the results page ({len(cards)} listing cards found, none readable)'
+            )
+
         filtered = [card for card in parsed if self.filter(card)]
         return filtered

@@ -22,9 +22,9 @@ A personal tool that searches StreetEasy for New York rentals, emails new matche
 - **The scheduled scraper is live.** GitHub Actions is still committing new listings, most recently on 2026-12-26.
 - **The GitHub database has 349 listings**, 343 of them in East Village, priced $2,995 to $4,850.
 - **The local checkout matched GitHub on 2026-12-28** (commit `b1d6037`, 349 listings). The scraper keeps committing database updates to `main`, so run `git pull` before starting work.
-- **Last code change on `main`:** 2026-01-22. Bug fixes from 2026-12-28 are on branch `fix/web-app-bugs`, not yet pushed or merged when this was written (section 6).
+- **Last code change on `main`:** 2026-01-22. Bug fixes from 2026-12-28 are on branch `fix/web-app-bugs`, not yet merged when this was written (section 6).
 - **No evidence the web app is deployed.** The repo has instructions for it, but nothing shows a live instance.
-- **Saves have slowed** from about 25 update commits a month (Feb to Aug) to 6 each in November and December. The cause is unknown: it could be fewer listings or more blocked requests. The Actions logs would show which.
+- **Saves have slowed** from about 25 update commits a month (Feb to Aug) to 6 each in November and December. The cause is unknown: it could be fewer listings or more blocked requests. The Actions logs would show which, and with the section 6 fixes `data/problems.txt` records every blocked run.
 
 ### Search settings
 
@@ -45,15 +45,15 @@ The live scraper uses GitHub Actions secrets, **not** this `.env`. The two proba
 GitHub Actions cron / CLI ─► main.py ─► Monitor ─► Search ─► Parser ─► new listings
 Flask POST /search ────────►   │                                          │
                                ├─ 1. save each listing (Database) ◄───────┘
-                               └─ 2. send one digest (EmailNotifier)
+                               └─ 2. send one digest of all unsent (EmailNotifier)
 ```
 
 1. `main()` sleeps 0 to 30 seconds, then opens a `Monitor` (one `requests.Session`, `Config`, `Database`).
 2. `Search` validates parameters, maps area names to IDs using `areas.json`, and builds the URL.
-3. `fetch()` visits the homepage for cookies, then the search URL. It makes up to 3 attempts, retrying 403s, 429s and exceptions with backoff.
+3. `fetch()` visits the homepage for cookies, then the search URL. It makes up to 3 attempts, retrying 403s, 429s, exceptions and unreadable pages with backoff. If all fail it raises `ScrapeError`. A page headed "No results" is a valid empty search.
 4. `Parser` reads `li` elements whose class matches `ListingCardsList_listCardWrapper`.
 5. It drops known IDs, areas that weren't searched, featured listings, and anything matching `Config.filters`.
-6. `main()` saves the listings, then sends one email. The notifier fetches each listing page for its photo, and up to 8 pages again for map addresses.
+6. `main()` saves the listings, then sends one email covering everything not yet emailed, including listings from earlier failed emails. If the scrape or email failed, `main()` then raises. From the command line that is logged to `data/problems.txt`; in the web app it is shown on the page. The notifier fetches each listing page for its photo, and up to 8 pages again for map addresses.
 
 URL format: `https://streeteasy.com/for-rent/nyc/status:open|price:2000-4500|area:117|beds:1-2|baths:>=1|amenities:laundry,dishwasher|no_fee:?sort_by=listed_desc`
 
@@ -76,12 +76,13 @@ Only the first page of results is read.
 | `app/templates/`, `app/static/` | UI (`index.html` is unused) |
 | `.github/workflows/scrape.yml` | Production schedule; commits the database back |
 | `data/db.sqlite3` | Live data, deliberately tracked in git |
+| `data/problems.txt` | Log of failed scrapes and emails; created on the first problem |
 | `cron/`, `Dockerfile`, `render.yaml` | Alternative ways to run it |
 | `scripts/test_send.py` | Sends a real test email |
 
 ### Database
 
-One table, `listings`: `id`, `created_at` (UTC), `listing_id` (unique), `url`, `price` (REAL), `address`, `neighborhood`, `listed_by`. The committed database also has an unused `is_featured` column that `create_table()` doesn't create. There is no migration system.
+One table, `listings`: `id`, `created_at` (UTC), `listing_id` (unique), `url`, `price` (REAL), `address`, `neighborhood`, `listed_by`, `emailed_at` (empty until the email is sent). Older databases get `emailed_at` automatically on first use, with existing rows marked as sent. The committed database also has an unused `is_featured` column that `create_table()` doesn't create. There is no general migration system.
 
 `listing_id` is `<building-slug>_<unit>`, taken from the listing URL.
 
@@ -101,7 +102,7 @@ The "Contacted" column is left over from the original project. It really means "
 
 ### Production schedule
 
-GitHub Actions runs 10 times a day, roughly every two hours from 7am to 2am Eastern, at irregular minutes. Cron is in UTC and the comments assume EST, so runs are an hour later in summer. Each run commits the database with `[skip ci]`.
+GitHub Actions runs 10 times a day, roughly every two hours from 7am to 2am Eastern, at irregular minutes. Cron is in UTC and the comments assume EST, so runs are an hour later in summer. Each run commits the database with `[skip ci]`, along with `data/problems.txt` if anything went wrong.
 
 ### External services
 
@@ -109,7 +110,8 @@ StreetEasy (scraped), an SMTP server (Gmail by default), Google Static Maps (opt
 
 ## 5. Decisions to preserve
 
-- **Save before emailing.** This stops repeat emails if a run is retried. The cost is that listings are never re-sent when an email fails.
+- **Save before emailing, then mark as sent.** Unsent listings are retried on the next run, and sent ones never repeat. The workflow must always commit the database for this to work.
+- **Scraper problems are logged, not raised to GitHub.** The owner doesn't want "run failed" emails, so `main.py` exits normally, adds a line to `data/problems.txt` and shows a warning on the Actions run page. Don't change this to a failing exit code.
 - **The strict area filter is intentional.** StreetEasy mixes in sponsored listings from elsewhere. Names must match exactly, so listings labelled with a sub-neighborhood are dropped too.
 - **Featured listings are excluded** through `Config.filters['is_featured']`, and that flag is not stored.
 - **The database stays in git.** It is the scheduled job's only memory. Un-tracking it would cause every listing to be emailed again.
@@ -124,18 +126,17 @@ StreetEasy (scraped), an SMTP server (Gmail by default), Google Static Maps (opt
 
 Found by reading the code.
 
-1. **Failures look like quiet days.** A final 403, a changed page layout or a challenge page all log "No new listings" and exit successfully. This makes the slowdown in section 3 hard to diagnose.
-2. **The parser depends on StreetEasy's CSS class names** and on text guesses for address and neighborhood. All 349 saved listings have usable addresses, but a redesign would silently return nothing.
-3. **The Google Maps key is exposed** in each email's image URL and printed by `test_send.py`. Restrict the key in Google Cloud.
-4. **The dev server is unsafe to expose.** `app/app.py` uses `debug=True` on `0.0.0.0`.
-5. **Web searches block the request** through the random delay, scrape and email. The likely result is a timeout behind a proxy.
-6. **The login form has no CSRF token**, and rate limits are held in memory per process.
-7. **Brotli is advertised but not installed.** Headers accept `br`, which `requests` can't decode without an extra package. It works today, but a Brotli response would parse as zero listings. Fix: remove `br` or add `brotli`.
-8. **Smaller items:** cards are parsed twice, photo and map steps fetch the same pages separately, and listing text isn't escaped in the email HTML.
+1. **The parser depends on StreetEasy's CSS class names** and on text guesses for address and neighborhood. All 349 saved listings have usable addresses, and live pages still matched on 2026-12-28. A redesign would now be logged as a problem.
+2. **The Google Maps key is exposed** in each email's image URL and printed by `test_send.py`. Restrict the key in Google Cloud.
+3. **The dev server is unsafe to expose.** `app/app.py` uses `debug=True` on `0.0.0.0`.
+4. **Web searches block the request** through the random delay, scrape and email. The likely result is a timeout behind a proxy.
+5. **The login form has no CSRF token**, and rate limits are held in memory per process.
+6. **Smaller items:** photo and map steps fetch the same pages separately, and listing text isn't escaped in the email HTML.
+7. **The bathroom filter may not work.** StreetEasy described a `baths:>=1` search as "at least 0 bathrooms". Not investigated.
 
 ### Fixed on 2026-12-28
 
-Each fix was tested with network calls stubbed; no real scrape or email was run. They are on branch `fix/web-app-bugs`, which was local only when this was written, so check whether it has been pushed and merged. The live scraper runs whatever is on GitHub's `main`.
+Each fix was tested with network calls stubbed; no real scrape or email was run. They are on branch `fix/web-app-bugs`, which was on GitHub but not merged when this was written. Check whether it has been merged since. The live scraper runs whatever is on GitHub's `main`.
 
 - The web app now loads `.env` at startup.
 - The search form accepts 0 for price, bedrooms (studios) and bathrooms. How StreetEasy itself treats `beds:0-…` has not been checked.
@@ -144,12 +145,15 @@ Each fix was tested with network calls stubbed; no real scrape or email was run.
 - `scripts/test_send.py` runs without `PYTHONPATH`.
 - `gunicorn` is in `requirements.txt`.
 - `.env.example` uses valid area and amenity names.
+- Blocked, failed or unreadable scrapes are logged to `data/problems.txt` instead of looking like "No new listings".
+- Listings whose email failed are retried on the next run.
+- Request headers no longer offer Brotli, which `requests` can't decode here.
 
 ### Repo docs that are out of date
 
 - `README.md` and `DEPLOY_GITHUB_ACTIONS.md` say it runs every 30 minutes. The workflow is authoritative.
 - `README.md` warns about messaging brokers and links the original repo for cloning. Neither applies to this fork.
-- `README_RUN.md` says listings are saved after the email is sent. It is the reverse.
+- `README_RUN.md` says listings are saved after the email is sent. It is the reverse; the email status is recorded afterwards.
 - `.github/copilot-instructions.md` mentions a `Messager` class that no longer exists.
 - `TROUBLESHOOTING_403.md` says GitHub's servers are probably blocked. Runs there still succeed at least some of the time.
 
@@ -214,10 +218,10 @@ There is no `CLAUDE.md` or saved assistant memory to carry over. `.github/copilo
 
 These are suggestions, not commitments the owner has made.
 
-1. Push and merge `fix/web-app-bugs`, if that hasn't happened yet.
-2. Make blocked or empty scrapes fail visibly (item 1), then investigate the slowdown.
+1. Merge `fix/web-app-bugs`, if that hasn't happened yet.
+2. After merging, check `data/problems.txt` after a week or so to learn whether blocking explains the slowdown.
 3. Add parser tests using a saved results page. `.gitignore` excludes `tests/` and `test.*`, so change that first.
-4. Before deploying the web app, deal with items 4 to 6.
+4. Before deploying the web app, deal with items 3 to 5.
 5. Correct the outdated docs.
 
 The README's own open to-dos are contact fields in the form, other ways to run continuously, pagination, class documentation and tests.
@@ -233,13 +237,29 @@ Exact copies of the working files, including the fixes in section 6. Left out: `
 ## `main.py`
 
 ~~~~python
+import os
 import random
 import time
+from pathlib import Path
 
 from src.streeteasymonitor.monitor import Monitor
 from src.streeteasymonitor.config import Config
 from src.streeteasymonitor.email_notifier import EmailNotifier
+from src.streeteasymonitor.search import ScrapeError
 from src.streeteasymonitor.utils import get_datetime
+
+
+PROBLEM_LOG = Path(__file__).resolve().parent / 'data' / 'problems.txt'
+
+
+def log_problem(error):
+    """Record a failed run in data/problems.txt, one line each."""
+    message = ' '.join(str(error).split())[:300] or type(error).__name__
+    with open(PROBLEM_LOG, 'a', encoding='utf-8') as f:
+        f.write(f'{get_datetime()} {message}\n')
+    if os.environ.get('GITHUB_ACTIONS'):
+        # Shows as a warning on the run's page without failing it
+        print(f'::warning title=StreetSweeper::{message}')
 
 
 def main(**kwargs):
@@ -251,20 +271,35 @@ def main(**kwargs):
 
     try:
         with Monitor(**kwargs) as monitor:
-            listings = monitor.run()
-            
+            errors = []
+
+            try:
+                listings = monitor.run()
+            except ScrapeError as e:
+                # Carry on, so listings from an earlier failed email still get sent
+                print(f'{get_datetime()} {e}')
+                errors.append(str(e))
+                listings = []
+
             if listings:
                 print(f'{get_datetime()} Found {len(listings)} listings')
-                # Insert all listings into database FIRST to prevent duplicates on retry
+                # Save before emailing, so nothing is lost or found twice if the email fails
                 for listing in listings:
                     monitor.db.insert_new_listing(listing)
-                
-                # Send batch email notification with all listings
+
+            # Includes any listings whose email failed on a previous run
+            pending = monitor.db.get_unemailed_listings()
+            if pending:
                 email_notifier = EmailNotifier(monitor.config.get_email_config())
-                if email_notifier.send_batch_notification(listings):
-                    print(f'{get_datetime()} Email sent and listings saved to database\n')
+                if email_notifier.send_batch_notification(pending):
+                    monitor.db.mark_emailed(pending)
+                    print(f'{get_datetime()} Email sent for {len(pending)} listings\n')
                 else:
-                    print(f'{get_datetime()} Email failed but listings were saved to prevent duplicate emails\n')
+                    errors.append(f'Email failed; {len(pending)} listings will be retried next run')
+
+            # Tell the caller, so problems don't look like a quiet day
+            if errors:
+                raise RuntimeError('; '.join(errors))
     except Exception as e:
         print(f'Fatal error in main: {e}')
         import traceback
@@ -273,8 +308,12 @@ def main(**kwargs):
 
 
 if __name__ == '__main__':
-    cfg = Config()
-    main(**cfg.get_search_params())
+    # Log problems rather than exiting with an error: a failed GitHub Actions
+    # run sends an email every time
+    try:
+        main(**Config().get_search_params())
+    except Exception as e:
+        log_problem(e)
 ~~~~
 
 ## `src/streeteasymonitor/config.py`
@@ -360,7 +399,8 @@ class Config:
             'User-Agent': user_agent,
             'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
             'Accept-Language': 'en-US,en;q=0.9',
-            'Accept-Encoding': 'gzip, deflate, br',
+            # No 'br': requests can't decode Brotli without an extra package
+            'Accept-Encoding': 'gzip, deflate',
             'Connection': 'keep-alive',
             'Upgrade-Insecure-Requests': '1',
             'Referer': 'https://www.google.com/',  # Make it look like traffic from Google
@@ -444,10 +484,46 @@ class Database:
                     price REAL,
                     address TEXT,
                     neighborhood TEXT,
-                    listed_by TEXT
+                    listed_by TEXT,
+                    emailed_at TIMESTAMP
                 )
             """)
             conn.commit()
+        self._add_emailed_at_column()
+
+    def _add_emailed_at_column(self):
+        """Upgrade databases created before email delivery was tracked.
+
+        Existing listings are marked as emailed so they aren't all sent again.
+        """
+        def has_column(conn):
+            return any(row[1] == 'emailed_at' for row in conn.execute('PRAGMA table_info(listings)'))
+
+        with sqlite3.connect(self.db_path) as conn:
+            if has_column(conn):
+                return
+            conn.execute('BEGIN IMMEDIATE')
+            if not has_column(conn):  # Another process may have just added it
+                conn.execute('ALTER TABLE listings ADD COLUMN emailed_at TIMESTAMP')
+                conn.execute('UPDATE listings SET emailed_at = created_at')
+
+    def get_unemailed_listings(self):
+        """Get saved listings that haven't been emailed yet, newest first."""
+        with sqlite3.connect(self.db_path) as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(
+                'SELECT * FROM listings WHERE emailed_at IS NULL ORDER BY created_at DESC, id ASC'
+            ).fetchall()
+        # Prices are stored as REAL; show $3500 rather than $3500.0
+        return [{**dict(row), 'price': f"{row['price']:.0f}"} for row in rows]
+
+    def mark_emailed(self, listings):
+        """Record that these listings were sent."""
+        with sqlite3.connect(self.db_path) as conn:
+            conn.executemany(
+                'UPDATE listings SET emailed_at = CURRENT_TIMESTAMP WHERE listing_id = ?',
+                [(listing['listing_id'],) for listing in listings],
+            )
 
     def get_existing_ids(self):
         with sqlite3.connect(self.db_path) as conn:
@@ -555,10 +631,15 @@ class EmailNotifier:
             return False
             
         subject = f"StreetSweeper: {len(listings)} New Rental{'s' if len(listings) != 1 else ''} Found"
-        html_body = self._format_html_email(listings)
-        text_body = self._format_text_email(listings)
-        
+
         try:
+            # Check the login first, so a broken mail setup doesn't cost
+            # a round of listing page requests on every retry
+            with self._connect():
+                pass
+
+            html_body = self._format_html_email(listings)
+            text_body = self._format_text_email(listings)
             self._send_email(subject, html_body, text_body)
             print(f'{get_datetime()} Batch email sent successfully with {len(listings)} listings\n')
             return True
@@ -768,6 +849,17 @@ class EmailNotifier:
 
         return map_url
 
+    def _connect(self):
+        """Open a logged-in SMTP connection."""
+        server = smtplib.SMTP(self.smtp_server, self.smtp_port, timeout=30)
+        try:
+            server.starttls()
+            server.login(self.sender_email, self.sender_password)
+        except Exception:
+            server.close()
+            raise
+        return server
+
     def _send_email(self, subject, html_body, text_body):
         """Send email via SMTP with HTML and plain text alternatives."""
         message = MIMEMultipart('alternative')
@@ -779,9 +871,7 @@ class EmailNotifier:
         message.attach(MIMEText(text_body, 'plain'))
         message.attach(MIMEText(html_body, 'html'))
 
-        with smtplib.SMTP(self.smtp_server, self.smtp_port, timeout=30) as server:
-            server.starttls()
-            server.login(self.sender_email, self.sender_password)
+        with self._connect() as server:
             server.send_message(message)
 ~~~~
 
@@ -829,6 +919,10 @@ from bs4 import BeautifulSoup
 
 from .config import Config
 from .utils import build_url, get_datetime, get_area_map
+
+
+class ScrapeError(RuntimeError):
+    """StreetEasy could not be searched, as opposed to having no new listings."""
 
 
 class Search:
@@ -914,7 +1008,11 @@ class Search:
         self.listings = []
 
     def fetch(self) -> list[dict[str, str]]:
-        """Check the search URL for new listings."""
+        """Check the search URL for new listings.
+
+        Raises:
+            ScrapeError: If every attempt was blocked, failed, or returned an unreadable page.
+        """
         import time
 
         print(f'Running script with parameters:\n{json.dumps(self.parameters, indent=2)}\n')
@@ -923,6 +1021,8 @@ class Search:
         # Retry logic with exponential backoff
         max_retries = 3
         retry_delay = 2  # seconds
+
+        failure = None
 
         for attempt in range(max_retries):
             try:
@@ -944,8 +1044,10 @@ class Search:
                 if self.r.status_code == 200:
                     parser = Parser(self.r.content, self.db, self.kwargs)
                     self.listings = parser.listings
+                    failure = None
                     break  # Success, exit retry loop
-                elif self.r.status_code in [403, 429]:
+                failure = f'StreetEasy returned status code {self.r.status_code}'
+                if self.r.status_code in [403, 429]:
                     print(f'{get_datetime()} Error: Received status code {self.r.status_code}')
                     if attempt < max_retries - 1:
                         print(f'{get_datetime()} Will retry with exponential backoff...\n')
@@ -957,14 +1059,17 @@ class Search:
                     break
                     
             except Exception as e:
+                failure = str(e) or type(e).__name__
                 print(f'{get_datetime()} Error fetching listings: {e}')
                 if attempt < max_retries - 1:
                     print(f'{get_datetime()} Will retry...\n')
                     continue
                 else:
                     print(f'{get_datetime()} Max retries reached.\n')
-                    self.listings = []
                     break
+
+        if failure:
+            raise ScrapeError(f'Search failed: {failure}')
 
         if not self.listings:
             print(f'{get_datetime()} No new listings.\n')
@@ -1112,12 +1217,27 @@ class Parser:
 
         return True
 
+    def has_no_results_message(self) -> bool:
+        """Check whether StreetEasy says the search matched nothing."""
+        return any(
+            heading.get_text(strip=True).lower() == 'no results'
+            for heading in self.soup.find_all(['h1', 'h2', 'h3'])
+        )
+
     @property
     def listings(self) -> dict[str, str]:
         """Return all parsed and filtered listings."""
         # Updated selector for new CSS modules-based class names
         cards = self.soup.find_all('li', class_=re.compile(r'ListingCardsList_listCardWrapper'))
-        parsed = [self.parse(card) for card in cards if self.parse(card) is not None]
+        parsed = [listing for card in cards if (listing := self.parse(card)) is not None]
+
+        # Nothing readable: fine if the page says so, otherwise it's a
+        # challenge page or StreetEasy changed its layout
+        if not parsed and (cards or not self.has_no_results_message()):
+            raise ScrapeError(
+                f'could not read the results page ({len(cards)} listing cards found, none readable)'
+            )
+
         filtered = [card for card in parsed if self.filter(card)]
         return filtered
 ~~~~
@@ -2189,7 +2309,9 @@ jobs:
         run: |
           PYTHONPATH=. python main.py
 
+      # Also saves data/problems.txt, where main.py logs failed scrapes and emails
       - name: Commit DB updates (if any)
+        if: ${{ !cancelled() }}
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"

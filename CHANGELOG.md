@@ -10,6 +10,10 @@
 - `scripts/test_send.py` runs without setting `PYTHONPATH`
 - Added missing `gunicorn` dependency
 - `.env.example` uses valid area and amenity names
+- Blocked, failed or unreadable scrapes are logged to `data/problems.txt` instead of reporting no new listings
+- Listings are retried on the next run if their email fails (new `emailed_at` column, added automatically)
+- Scraper problems show as a warning in GitHub Actions without failing the run
+- Stopped advertising Brotli support, which could have made results unreadable
 
 ## [2.0.0] - 2026-01-22
 

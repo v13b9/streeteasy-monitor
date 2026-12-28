@@ -54,7 +54,9 @@ jobs:
         run: |
           PYTHONPATH=. python main.py
 
+      # Also saves data/problems.txt, where main.py logs failed scrapes and emails
       - name: Commit DB updates (if any)
+        if: ${{ !cancelled() }}
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"

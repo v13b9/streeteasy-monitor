@@ -23,10 +23,46 @@ class Database:
                     price REAL,
                     address TEXT,
                     neighborhood TEXT,
-                    listed_by TEXT
+                    listed_by TEXT,
+                    emailed_at TIMESTAMP
                 )
             """)
             conn.commit()
+        self._add_emailed_at_column()
+
+    def _add_emailed_at_column(self):
+        """Upgrade databases created before email delivery was tracked.
+
+        Existing listings are marked as emailed so they aren't all sent again.
+        """
+        def has_column(conn):
+            return any(row[1] == 'emailed_at' for row in conn.execute('PRAGMA table_info(listings)'))
+
+        with sqlite3.connect(self.db_path) as conn:
+            if has_column(conn):
+                return
+            conn.execute('BEGIN IMMEDIATE')
+            if not has_column(conn):  # Another process may have just added it
+                conn.execute('ALTER TABLE listings ADD COLUMN emailed_at TIMESTAMP')
+                conn.execute('UPDATE listings SET emailed_at = created_at')
+
+    def get_unemailed_listings(self):
+        """Get saved listings that haven't been emailed yet, newest first."""
+        with sqlite3.connect(self.db_path) as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(
+                'SELECT * FROM listings WHERE emailed_at IS NULL ORDER BY created_at DESC, id ASC'
+            ).fetchall()
+        # Prices are stored as REAL; show $3500 rather than $3500.0
+        return [{**dict(row), 'price': f"{row['price']:.0f}"} for row in rows]
+
+    def mark_emailed(self, listings):
+        """Record that these listings were sent."""
+        with sqlite3.connect(self.db_path) as conn:
+            conn.executemany(
+                'UPDATE listings SET emailed_at = CURRENT_TIMESTAMP WHERE listing_id = ?',
+                [(listing['listing_id'],) for listing in listings],
+            )
 
     def get_existing_ids(self):
         with sqlite3.connect(self.db_path) as conn:
