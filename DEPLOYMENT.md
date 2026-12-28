@@ -62,12 +62,7 @@ This guide covers deploying the Flask web interface to a server for remote acces
    MAPS_STATIC_API_KEY=<your-api-key>
    ```
 
-4. **Add gunicorn to requirements.txt** (if not present)
-   ```bash
-   echo "gunicorn==21.2.0" >> requirements.txt
-   ```
-
-5. **Deploy!**
+4. **Deploy!** (`gunicorn` is already in `requirements.txt`)
 
 ### Option 2: Heroku
 

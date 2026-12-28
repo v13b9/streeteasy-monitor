@@ -1,7 +1,9 @@
 from datetime import datetime, timedelta, UTC
 import os
+from urllib.parse import urlsplit
 
 from dateutil.tz import gettz
+from dotenv import load_dotenv
 from flask_bootstrap import Bootstrap5
 from flask import Flask, flash, request, redirect, render_template, session, url_for
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
@@ -18,7 +20,35 @@ from .forms import SearchForm
 from main import main
 
 
+def is_safe_next_path(target):
+    """Allow only paths on this site as a post-login destination."""
+    return (
+        bool(target)
+        and target.startswith('/')
+        and not target.startswith('//')
+        and '\\' not in target  # Browsers treat backslashes as slashes
+        and target.isprintable()  # Browsers strip tabs and newlines
+    )
+
+
+def is_streeteasy_url(url):
+    """Check the URL's actual host, not just whether it mentions StreetEasy."""
+    if '\\' in url or not url.isprintable():
+        return False
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname or ''
+    except ValueError:
+        return False
+    return parts.scheme in ('http', 'https') and (
+        host == 'streeteasy.com' or host.endswith('.streeteasy.com')
+    )
+
+
 def create_app():
+    # Load .env before reading configuration; real environment variables win
+    load_dotenv()
+
     paddaddy_base_url = 'https://paddaddy.app'
     offermate_lookup_api = 'https://offermate.app/unit_lookup'
 
@@ -102,7 +132,7 @@ def create_app():
                 user = User(username)
                 login_user(user, remember=True)
                 next_page = request.args.get('next')
-                return redirect(next_page if next_page else url_for('dashboard'))
+                return redirect(next_page if is_safe_next_path(next_page) else url_for('dashboard'))
             else:
                 flash('Invalid username or password', 'danger')
 
@@ -150,7 +180,7 @@ def create_app():
         if request.method == 'POST':
             if form.validate_on_submit():
                 kwargs = {
-                    field.name: field.data or field.default
+                    field.name: field.default if field.data is None else field.data
                     for field in form
                     if field.name != 'csrf_token' and field.name != 'submit'
                 }
@@ -220,7 +250,7 @@ def create_app():
             url = 'https://' + url
 
         # Only allow StreetEasy URLs
-        if 'streeteasy.com' not in url:
+        if not is_streeteasy_url(url):
             flash('Invalid URL - only StreetEasy links are allowed', 'danger')
             return redirect(url_for('dashboard'))
 

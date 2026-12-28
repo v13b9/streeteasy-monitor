@@ -1,3 +1,9 @@
+import sys
+from pathlib import Path
+
+# Allow running as `python scripts/test_send.py` from any directory
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 from src.streeteasymonitor.config import Config
 from src.streeteasymonitor.email_notifier import EmailNotifier
 

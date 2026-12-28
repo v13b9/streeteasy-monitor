@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- Web app now loads `.env` before checking `ADMIN_PASSWORD`
+- Search form accepts 0 for price, bedrooms (studios) and bathrooms
+- Login no longer redirects to other sites through `next`
+- Listing links are checked by hostname, closing a remaining open redirect
+- `scripts/test_send.py` runs without setting `PYTHONPATH`
+- Added missing `gunicorn` dependency
+- `.env.example` uses valid area and amenity names
+
 ## [2.0.0] - 2026-01-22
 
 ### Added - Web Interface & Security Improvements
