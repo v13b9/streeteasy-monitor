@@ -14,7 +14,7 @@ def test_stored_once(db, listing):
     db.emailed(db.to_email())
     db.record('b', 1, [listing(1, price=9999)], [listing(1, price=9999)])
     assert db.to_email() == []
-    db.set_contacted('1')
+    assert db.claim('1')
     [stored] = db.contacted()
     assert (stored['listing_id'], stored['price'], stored['address']) == ('1', 3000, '1 Example Street #1')
 
@@ -54,3 +54,11 @@ def test_upgrade(tmp_path, listing):
         assert (old['listing_id'], old['contacted_at'], old['address']) == ('7', '2024-06-18 12:00:00', '7 Old Street')
         assert db.to_email() == []
         db.record('a', 8, [listing(8)], [])  # not contacted, and stays so when opened again
+
+
+def test_claim(db, listing):
+    """storage 1.4: once, unless it is undone"""
+    db.store([listing(1)])
+    assert [db.claim('1'), db.claim('1'), db.claim('2')] == [True, False, False]
+    db.release('1')
+    assert (db.contacted(), db.claim('1')) == ([], True)

@@ -1,9 +1,18 @@
 # StreetEasy Monitor
+Watches StreetEasy for new rentals that match your searches, emails you when one appears, and lets you message the ones you
+like from a small web page.
 
-> **Being updated (December 2026).** Searching and email alerts work again. Contacting listings from the web page comes
-> next; see [the plan](docs/plans/refresh.md). Nothing is messaged automatically any more.
+![The web page, with made-up listings](assets/screenshot.png)
 
-Watches StreetEasy for new rentals that match your search, from the command line or a small web page.
+- **Several searches** by neighborhood, price, bedrooms, bathrooms and amenities, plus words to skip
+- **Email alerts** for new listings only, once each
+- **Contact a listing** with your saved message, one at a time and only when you press the button
+- **A Python package** you can use on its own to read StreetEasy's search results
+- **Considerate:** it pauses between pages, stops when StreetEasy says no, and never retries a captcha
+
+I wrote the first version by hand in 2024. StreetEasy has since rebuilt its results pages, and in December 2026 I rebuilt this
+to match, with tests and [specs](docs/specs), working with Claude Code. The first version messaged every match by itself;
+this one leaves that choice to you.
 
 ## Usage
 ```bash
@@ -16,6 +25,17 @@ Copy `settings.example.toml` to `settings.toml` and put your searches in it. The
 - `streeteasy-monitor check` runs every search once. The first run notes what is already listed; later runs email you
   what is new, or print it if you haven't set up email.
 - `streeteasy-monitor web` serves a page with a search form at http://127.0.0.1:8002, on your own computer only.
+
+### Email and contact details
+These go in a file named `.env` next to `settings.toml`. It stays on your computer; the contact details are sent to
+StreetEasy when you press Contact.
+```
+SMTP_PASSWORD='for email alerts; Gmail needs an app password'
+NAME='your name'
+EMAIL='you@example.com'
+MESSAGE='Hi, is this apartment still available?'
+PHONE='optional'
+```
 
 ### Run it on a schedule
 Add a line like this with `crontab -e`, using your own path. It checks once an hour; please don't go much faster.

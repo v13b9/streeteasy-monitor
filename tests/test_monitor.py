@@ -184,8 +184,6 @@ def test_command_emails(folder, monkeypatch):
     """monitor 2.1: with email settings, and the password from .env"""
     monkeypatch.setattr(FakeSMTP, 'log', [])
     monkeypatch.setattr(smtplib, 'SMTP_SSL', FakeSMTP)
-    monkeypatch.setenv('SMTP_PASSWORD', '')  # so that what .env sets is undone after the test
-    monkeypatch.delenv('SMTP_PASSWORD')
     with (folder / 'settings.toml').open('a') as file:
         file.write('[email]\nto = "to@example.com"\nuser = "me@example.com"\n')
     (folder / '.env').write_text('SMTP_PASSWORD=from-env\n')

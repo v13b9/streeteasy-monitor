@@ -1,0 +1,29 @@
+{% macro table(listings, contacted=false) %}
+<table class="table table-hover align-middle">
+    <tbody>
+        {% for listing in listings %}
+        <tr>
+            <td><a href="{{ listing['url'] }}" target="_blank" rel="noopener">{{ listing['address'] }}</a></td>
+            <td>{{ listing['neighborhood'] or '' }}</td>
+            <td>{{ listing['bedrooms'] | beds }}</td>
+            <td>{{ listing['price'] | usd }}</td>
+            <td class="text-end">
+                {% if contacted %}
+                {{ listing['contacted_at'] | format_datetime }}
+                {% elif can_contact %}
+                <button class="btn btn-sm btn-outline-primary" hx-post="{{ url_for('contact', listing_id=listing['listing_id']) }}"
+                    hx-confirm="Send your message about {{ listing['address'] }}?" hx-target="closest td" hx-disabled-elt="this">Contact</button>
+                {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endmacro %}
+
+{% if problem %}
+<div class="alert alert-warning mt-3">{{ problem }}</div>
+{% elif found is defined %}
+<h2 class="h5 mt-4">Search results</h2>
+{% if found %}{{ table(found) }}{% else %}<p>Nothing you haven't contacted.</p>{% endif %}
+{% endif %}

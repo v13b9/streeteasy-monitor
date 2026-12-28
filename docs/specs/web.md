@@ -1,17 +1,18 @@
 # Web page
 
-A page on the user's own computer with a search form and the listings contacted so far.
+A page on the user's own computer to search StreetEasy and contact listings. Contacting is in `contact.md`.
 
 ## 1. The page
 - *1.1 Shows listings*
   - **WHEN** the page is opened
-  - **THEN** it shows the form and every contacted listing with its address, neighborhood and price
+  - **THEN** it shows the search form, new listings from the scheduled searches that haven't been contacted, and the ones
+    that have
 - *1.2 Runs a search*
   - **WHEN** the form is sent with valid values
-  - **THEN** the search runs with those values and listings that haven't been contacted are shown, without ads, with links to
-    StreetEasy
+  - **THEN** the search runs with those values and listings that haven't been contacted are shown, without ads, with
+    links to StreetEasy. This doesn't change what the scheduled searches send
 - *1.3 Invalid form*
-  - **WHEN** a required value is missing
+  - **WHEN** a value is missing or out of range
   - **THEN** no search runs, and the page says what is wrong
 - *1.4 Search fails*
   - **WHEN** StreetEasy refuses or its page can't be read

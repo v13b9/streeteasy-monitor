@@ -1,0 +1,14 @@
+/* Only mark what is wrong: Bootstrap's ticks on valid fields hide the numbers in narrow ones. */
+.was-validated .form-control:valid,
+.was-validated .form-select:valid,
+.was-validated :valid + .ts-wrapper .ts-control {
+    background-image: none !important;
+    border-color: var(--bs-border-color) !important;
+    padding-right: 0.75rem;
+}
+
+/* The same columns in every table. */
+table { table-layout: fixed; }
+td:nth-child(1) { width: 35%; }
+td:nth-child(2) { width: 22%; }
+td:nth-child(3), td:nth-child(4) { width: 11%; }

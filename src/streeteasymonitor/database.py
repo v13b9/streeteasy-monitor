@@ -111,9 +111,38 @@ class Database:
                 'SELECT * FROM listings WHERE contacted_at IS NOT NULL ORDER BY contacted_at DESC, id DESC'
             ).fetchall()
 
-    def set_contacted(self, listing_id: str) -> None:
+    def recent(self, count: int = 50) -> list[sqlite3.Row]:
+        """The newest listings that were sent and haven't been contacted."""
         with self._open() as db:
-            db.execute('UPDATE listings SET contacted_at = CURRENT_TIMESTAMP WHERE listing_id = ?', (listing_id,))
+            return db.execute(
+                'SELECT * FROM listings WHERE emailed_at IS NOT NULL AND contacted_at IS NULL'
+                ' ORDER BY CAST(listing_id AS INTEGER) DESC LIMIT ?',
+                (count,),
+            ).fetchall()
+
+    def store(self, listings: Iterable[Listing]) -> None:
+        """Store listings so that they can be contacted. Doesn't change what gets emailed."""
+        with self._open() as db:
+            for listing in listings:
+                _store(db, listing)
+
+    def not_contacted(self, listing_ids: list[str]) -> list[sqlite3.Row]:
+        """Those of these stored listings that haven't been contacted, in the same order."""
+        query = 'SELECT * FROM listings WHERE listing_id = ? AND contacted_at IS NULL'
+        with self._open() as db:
+            rows = [db.execute(query, (listing_id,)).fetchone() for listing_id in listing_ids]
+        return [row for row in rows if row]
+
+    def claim(self, listing_id: str) -> bool:
+        """Mark a listing as contacted. False if it already was, or isn't stored: then don't contact it."""
+        claim = "UPDATE listings SET contacted_at = datetime('now') WHERE listing_id = ? AND contacted_at IS NULL"
+        with self._open() as db:
+            return db.execute(claim, (listing_id,)).rowcount == 1
+
+    def release(self, listing_id: str) -> None:
+        """Undo a claim, because the message wasn't sent."""
+        with self._open() as db:
+            db.execute('UPDATE listings SET contacted_at = NULL WHERE listing_id = ?', (listing_id,))
 
 
 def _store(db: sqlite3.Connection, listing: Listing) -> None:

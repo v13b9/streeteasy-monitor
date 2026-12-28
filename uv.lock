@@ -476,7 +476,7 @@ dev = [
 requires-dist = [
     { name = "bootstrap-flask", marker = "extra == 'app'" },
     { name = "environs", marker = "extra == 'app'" },
-    { name = "flask", marker = "extra == 'app'" },
+    { name = "flask", marker = "extra == 'app'", specifier = ">=3.1" },
     { name = "flask-wtf", marker = "extra == 'app'" },
     { name = "requests" },
     { name = "timeago", marker = "extra == 'app'" },

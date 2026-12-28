@@ -12,6 +12,9 @@ What the monitor remembers is in a SQLite file, `data/db.sqlite3`.
 - *1.3 Contacted listings*
   - **WHEN** contacted listings are read
   - **THEN** only those are returned, the last one contacted first
+- *1.4 Contacted once*
+  - **WHEN** a listing is claimed to be contacted
+  - **THEN** that works once: not again, not for a listing that isn't stored, and again only after the claim is undone
 
 ## 2. Upgrade
 - *2.1 Database from 2024*
