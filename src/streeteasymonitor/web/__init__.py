@@ -102,7 +102,7 @@ def _contact(db: Database, listing_id: str, sender: messages.Sender | None) -> t
         db.release(listing_id, claim)
         return '', f'Not sent. {error}'
     except messages.Unclear:
-        db.unclear(listing_id, claim)
+        db.unclear(listing_id)
         return 'Maybe sent', 'This may have been sent: check your email for a confirmation from StreetEasy.'
     db.sent(listing_id)
     return 'Sent', f'Sent to {recipient}.' if recipient else 'Sent.'

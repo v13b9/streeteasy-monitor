@@ -72,6 +72,9 @@ def send(listing_id: str, sender: Sender, session: requests.Session | None = Non
     return _recipient(answer['returnConfig'])
 
 
+_CLEAR_NO = set(range(400, 500)) - {408, 409}  # not a timeout, nor perhaps "already sent"
+
+
 def _post(session: requests.Session, query: str, request: dict[str, Any]) -> dict[str, Any]:
     """StreetEasy's answer. NotSent if it is a clear no, Unclear if it is no clear answer."""
     response = session.post(
@@ -94,16 +97,18 @@ def _post(session: requests.Session, query: str, request: dict[str, Any]) -> dic
     if code == 200 and ('returnConfig' in answer or 'pageflowId' in answer):
         return answer
     # From here on it wasn't accepted. Only a clear no may count as not sent, or the message could go out twice.
-    if status >= 500 or status == 408 or 300 <= status < 400:
+    if status >= 500 or status in (408, 409) or 300 <= status < 400:
         raise Unclear(f'HTTP {status}')
-    if answer.get('message') or answer.get('errorFields'):
-        if isinstance(code, int) and (code >= 500 or code == 408):
-            raise Unclear(f'StreetEasy said: {code} {answer.get("message")}')
-        reason = [answer.get('message'), answer.get('errorFields')]
-        raise NotSent('StreetEasy said: ' + ' '.join(str(part) for part in reason if part))
-    if 'data' not in body and body.get('errors'):  # with "data": null, it had already started on the request
-        error = body['errors'][0] if isinstance(body['errors'], list) else body['errors']
-        raise NotSent(f'StreetEasy said: {error.get("message") if isinstance(error, dict) else error}')
+    reason = ' '.join(str(part) for part in (answer.get('message'), answer.get('errorFields')) if part)
+    if answer.get('errorFields') or code in _CLEAR_NO:
+        raise NotSent(f'StreetEasy said: {reason or code}')
+    errors = body.get('errors')
+    errors = [error for error in errors if isinstance(error, dict)] if isinstance(errors, list) else []
+    # With "data", or an error that has a "path", StreetEasy had already started on the request.
+    if 'data' in body or any(error.get('path') for error in errors):
+        raise Unclear(reason or 'an answer that makes no sense')
+    if errors:
+        raise NotSent(f'StreetEasy said: {errors[0].get("message")}')
     if status >= 400:
         raise NotSent(f'StreetEasy refused: HTTP {status}')
     raise Unclear('an answer that makes no sense')

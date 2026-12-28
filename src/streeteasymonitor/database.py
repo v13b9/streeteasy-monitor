@@ -169,13 +169,17 @@ class Database:
             "contacted_at = coalesce(contacted_at, datetime('now')), contact = 'sent'", 'TRUE', listing_id=listing_id
         )
 
-    def unclear(self, listing_id: str, claim: str | None) -> None:
-        """Record that this attempt's message may have been sent."""
-        self._change("contact = 'unclear'", _THIS_ATTEMPT, listing_id=listing_id, claim=claim)
+    def unclear(self, listing_id: str) -> None:
+        """Record that a message may have been sent, whatever happened to its claim meanwhile."""
+        self._change(
+            "contacted_at = coalesce(contacted_at, datetime('now')), contact = 'unclear'",
+            "contact IS NOT 'sent'",
+            listing_id=listing_id,
+        )
 
     def release(self, listing_id: str, claim: str) -> None:
         """Undo this attempt, because its message wasn't sent."""
-        self._change('contacted_at = NULL, contact = NULL', _THIS_ATTEMPT, listing_id=listing_id, claim=claim)
+        self._change("contacted_at = NULL, contact = 'undone'", _THIS_ATTEMPT, listing_id=listing_id, claim=claim)
 
     def undo(self, listing_id: str) -> bool:
         """Let a listing be contacted again, unless its message was sent or may still be going out."""

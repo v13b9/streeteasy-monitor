@@ -82,7 +82,8 @@ def test_contact_state(db, listing):
     age(db)
     assert (db.contacted()[0]['can_undo'], db.undo('1'), db.contacted()) == (1, True, [])
     assert [row['listing_id'] for row in db.recent()] == ['1']  # so that it can be contacted from the page
-    db.unclear('1', db.claim('1'))
+    db.claim('1')
+    db.unclear('1')
     assert (db.contacted()[0]['contact'], db.undo('1')) == ('unclear', True)
     db.claim('1')
     db.sent('1')
@@ -103,7 +104,6 @@ def test_undone_during_a_slow_send(db, listing, first_sent):
         return
     second = db.claim('1')
     db.release('1', slow)
-    db.unclear('1', slow)
     assert (db.claim('1'), db.contacted()[0]['contact']) == (None, 'started')
     db.sent('1')
     db.release('1', second)
@@ -115,3 +115,29 @@ def test_contacted_while_waiting_to_be_emailed(db, listing):
     db.record('a', 1, [], [listing(1)])
     db.claim('1')
     assert db.to_email() == []
+
+
+def test_unclear_after_an_early_undo(db, listing):
+    """storage 1.4: what may have been sent stays recorded, also when a later attempt fails"""
+    db.store([listing(1)])
+    slow = db.claim('1')
+    age(db)
+    db.undo('1')
+    db.unclear('1')
+    assert (db.claim('1'), db.contacted()[0]['contact']) == (None, 'unclear')
+    db.undo('1')
+    second = db.claim('1')
+    db.unclear('1')
+    db.release('1', second)
+    db.release('1', slow)
+    assert (db.claim('1'), db.contacted()[0]['contact']) == (None, 'unclear')
+    db.sent('1')
+    db.unclear('1')
+    assert db.contacted()[0]['contact'] == 'sent'
+
+
+def test_released_listing_stays_on_the_page(db, listing):
+    """contact 2.2: one found by a web search can be tried again without searching again"""
+    db.store([listing(1)])
+    db.release('1', db.claim('1'))
+    assert [row['listing_id'] for row in db.recent()] == ['1']
