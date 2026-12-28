@@ -1,8 +1,8 @@
-from datetime import datetime
-from dateutil.tz import gettz
-
 import json
 import os
+from datetime import datetime
+
+from dateutil.tz import gettz
 
 dir = os.path.dirname(os.path.abspath(__file__))
 

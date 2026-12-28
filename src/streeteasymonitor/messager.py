@@ -1,10 +1,12 @@
+from typing import Any
+
 from .utils import get_datetime
 
 
 class Messager:
     api_url = 'https://api-v6.streeteasy.com/'
 
-    pageflow_variables = {
+    pageflow_variables: dict[str, Any] = {
         'request': {
             'name': 'ContactBox-Rentals-Consumer-AskQuestion-v0.0.2',
             'context': {
@@ -126,7 +128,7 @@ class Messager:
 
     def send_messages(self):
         for listing in self.listings:
-            print(f'{get_datetime()}\nNew listing: {listing['address']}')
+            print(f'{get_datetime()}\nNew listing: {listing["address"]}')
             try:
                 print('Sending message...')
                 pageflow_id, reply_token = self.get_pageflow_id(listing['listing_id'])

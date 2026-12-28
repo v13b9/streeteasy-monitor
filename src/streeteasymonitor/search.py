@@ -4,7 +4,7 @@ import re
 from bs4 import BeautifulSoup
 
 from .config import Config
-from .utils import build_url, get_datetime, get_area_map
+from .utils import build_url, get_area_map, get_datetime
 
 
 class Search:
@@ -44,12 +44,11 @@ class Search:
         self.codes = [Search.area_map[area] for area in self.kwargs['areas']]
 
         self.area = ','.join(self.codes)
-        self.price = f"{self.kwargs['min_price']}-{self.kwargs['max_price']}"
-        self.beds = f"{self.kwargs['min_beds']}-{self.kwargs['max_beds']}"
-        self.baths = f">={self.kwargs['baths']}"
-        self.amenities = f"{','.join(self.kwargs['amenities'])}"
-        self.no_fee = f"{1 if self.kwargs['no_fee'] == True else ''}"
-
+        self.price = f'{self.kwargs["min_price"]}-{self.kwargs["max_price"]}'
+        self.beds = f'{self.kwargs["min_beds"]}-{self.kwargs["max_beds"]}'
+        self.baths = f'>={self.kwargs["baths"]}'
+        self.amenities = f'{",".join(self.kwargs["amenities"])}'
+        self.no_fee = f'{1 if self.kwargs["no_fee"] == True else ""}'
 
         self.parameters = {
             'status': 'open',
@@ -110,9 +109,7 @@ class Parser:
         price = Parser.price_pattern.sub('', card.select_one('span.price').text)
         address = card.select_one('address.listingCard-addressLabel').text.strip()
         neighborhood = (
-            card.select_one('div.listingCardBottom--upperBlock p.listingCardLabel')
-            .text.split(' in ')[-1]
-            .strip()
+            card.select_one('div.listingCardBottom--upperBlock p.listingCardLabel').text.split(' in ')[-1].strip()
         )
 
         return {
