@@ -1,28 +1,19 @@
 {% extends "layout.html" %}
+{% import "listings.html" as listings with context %}
 
-{% block title %}
-    Index
-{% endblock %}
+{% block title %}StreetEasy Monitor{% endblock %}
 
 {% block main %}
+<h1 class="h3 mt-4">StreetEasy Monitor</h1>
+{% include 'form.html' %}
+<div id="notice"></div>
+<div id="results"></div>
 
-    <div class="container">
-        <div class="row">
-            <div class="col" id="form">
-                {% include 'form.html' %}
-            </div>
-        </div>
-    </div>
-    
-    <div class="container">
-        <div class="row">
-            <div class="col" id="results"></div>
-        </div>
-        <div class="row">
-            <div class="col">
-                {% include 'table.html' %}
-            </div>
-        </div>
-    </div>
+{% if can_contact %}
+<p class="mt-4 mb-0 text-secondary">Contact sends this message as {{ sender.name }} ({{ sender.email }}, {{ sender.phone or 'no phone number' }}): “{{ sender.message }}”</p>
+{% else %}
+<div class="alert alert-info mt-4">To contact listings from here, set NAME, EMAIL and MESSAGE in the .env file and start the page again.</div>
+{% endif %}
 
+<div id="lists">{{ listings.lists(recent, contacted) }}</div>
 {% endblock %}

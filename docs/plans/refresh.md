@@ -16,10 +16,7 @@ Built: `docs/specs/reader.md`.
 Built: `docs/specs/monitor.md` and `docs/specs/settings.md`.
 
 ### 3. Contacting
-- *3.1 Only on request*: a message is sent only when someone presses Contact on one listing.
-- *3.2 Sent means accepted*: it counts as sent only if StreetEasy's reply says so, not on HTTP 200 alone.
-- *3.3 Once*: a listing that was contacted can't be contacted again.
-- *3.4 Phone is optional* (StreetEasy's form says so, checked 2026-12-28).
+Built: `docs/specs/contact.md`.
 
 ### 4. Upgrade
 Built: `docs/specs/storage.md`.
@@ -52,6 +49,7 @@ Built: `docs/specs/storage.md`.
 - [x] Settings file, database upgrade, email alerts
 - [x] Remove the cron scripts: starting or stopping them replaced the user's whole crontab
 ### Group 4: contacting and web page (requirement 3)
-- [ ] Contact button, refreshed page and README, tag v1.0.0
+- [x] Contact button, refreshed page and README
+- [x] Tag v1.0.0
 ### Group 5: in the apartment watcher
 - [ ] Install the tagged version; same listings and IDs as its own reader on the same saved pages

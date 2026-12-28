@@ -28,3 +28,14 @@ document.addEventListener('DOMContentLoaded', function () {
     }, false);
 
 });
+
+// Say so when a press or search gets no proper answer.
+function complain(text) {
+    const box = document.createElement('div');
+    box.className = 'alert alert-warning mt-4';
+    box.textContent = text;
+    document.querySelector('#notice').replaceChildren(box);
+}
+document.addEventListener('htmx:responseError', (event) =>
+    complain(event.detail.xhr.status === 400 ? event.detail.xhr.responseText : 'Something went wrong. Its details are where the program runs.'));
+document.addEventListener('htmx:sendError', () => complain('No answer: is the program still running?'));

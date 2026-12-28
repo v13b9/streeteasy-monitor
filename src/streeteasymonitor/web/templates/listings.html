@@ -1,0 +1,44 @@
+{% macro contact_button(listing) %}
+<button class="btn btn-sm btn-outline-primary" hx-post="{{ url_for('contact', listing_id=listing['listing_id']) }}"
+    hx-confirm="Send your message about {{ listing['address'] }}?" hx-target="closest td" hx-disabled-elt="this">Contact</button>
+{% endmacro %}
+
+{% macro table(listings, contacted=false) %}
+<table class="table table-hover align-middle">
+    <tbody>
+        {% for listing in listings %}
+        <tr>
+            <td><a href="{{ listing['url'] }}" target="_blank" rel="noopener">{{ listing['address'] }}</a></td>
+            <td>{{ listing['neighborhood'] or '' }}</td>
+            <td>{{ listing['bedrooms'] | beds }}</td>
+            <td>{{ listing['price'] | usd }}</td>
+            <td class="text-end">
+                {% if not contacted %}
+                {% if can_contact %}{{ contact_button(listing) }}{% endif %}
+                {% elif listing['contact'] == 'sent' %}
+                {{ listing['contacted_at'] | format_datetime }}
+                {% elif not listing['can_undo'] %}
+                sending…
+                {% else %}
+                {{ 'maybe sent' if listing['contact'] == 'unclear' else 'unfinished' }}
+                <button class="btn btn-sm btn-outline-secondary" hx-post="{{ url_for('undo', listing_id=listing['listing_id']) }}"
+                    hx-confirm="If no confirmation came from StreetEasy, it wasn’t sent. Allow contacting {{ listing['address'] }} again?"
+                    hx-target="closest td">Not sent</button>
+                {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endmacro %}
+
+{% macro lists(recent, contacted) %}
+{% if recent %}
+<h2 class="h5 mt-4">New from your searches</h2>
+{{ table(recent) }}
+{% endif %}
+{% if contacted %}
+<h2 class="h5 mt-4">Contacted</h2>
+{{ table(contacted, contacted=true) }}
+{% endif %}
+{% endmacro %}
