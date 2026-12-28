@@ -9,7 +9,7 @@
     size, building type, move-in date, location and photos, and whether the owner listed it
 - *1.2 Details stored elsewhere on the page*
   - **WHEN** a listing points to its location or photos instead of holding them
-  - **THEN** they are looked up on the page
+  - **THEN** they are looked up on the page, and never mistaken for text that looks the same
 - *1.3 Any length*
   - **WHEN** a listing has many photos, or quotes in its text
   - **THEN** it is read like any other
@@ -20,6 +20,10 @@
 - *1.5 No street*
   - **WHEN** a listing has no street
   - **THEN** the street comes from its link
+- *1.6 Odd listing*
+  - **WHEN** a listing's location or photos make no sense, or the listing itself can't be read
+  - **THEN** it is returned without them, or left out and counted; the others are still read. If none can be read, that
+    is an error
 
 ## 2. Searching
 - *2.1 Filters*

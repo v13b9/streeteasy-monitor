@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from functools import cache
 from importlib.resources import files
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.parse import quote
 
 import requests
@@ -116,6 +116,7 @@ class Results:
     pages: int = 0  # the last page read
     truncated: bool = False  # the deadline ended the read before it got far enough back
     resume_page: int | None = None  # if truncated: the page to carry on from next time
+    skipped: int = 0  # listings that couldn't be read
 
 
 class Reader:
@@ -160,8 +161,9 @@ class Reader:
                     results.resume_page = max(results.pages, resume_page or 0)
                     break
                 self.sleep(pause)
-            listings, more = parse(self._get(query.url(page), timeout))
+            listings, more, skipped = parse(self._get(query.url(page), timeout))
             results.pages = page
+            results.skipped += skipped
             new = {listing.id for listing in listings} - found.keys()
             for listing in listings:
                 # A listing can also be shown as an ad; the listing itself wins.
@@ -214,24 +216,45 @@ def areas() -> dict[str, int]:
     return json.loads(files(__package__).joinpath('areas.json').read_text(encoding='utf-8'))
 
 
-def parse(html: str) -> tuple[list[Listing], bool]:
-    """The listings on a results page, and whether another page follows."""
+class Page(NamedTuple):
+    listings: list[Listing]
+    more: bool  # another page follows
+    skipped: int  # listings that couldn't be read
+
+
+_ODD = (AttributeError, KeyError, TypeError, ValueError)  # what data in an unexpected form leads to
+
+
+def parse(html: str) -> Page:
+    """What a results page holds."""
     try:
         text = ''.join(json.loads(script[1]) for script in _SCRIPT.finditer(html))
         start = text.find('"listingData":{')
         if start < 0:
             raise ReadError('streeteasy: no listings found on the page; its layout may have changed')
         data = _JSON.raw_decode(text, text.index('{', start))[0]
-        listings = [_listing(edge, text) for edge in data['edges']]
-        return listings, bool(data['pageInfo']['hasNextPage'])
-    except (AttributeError, KeyError, TypeError, ValueError) as error:
+        edges, more = list(data['edges']), bool(data['pageInfo']['hasNextPage'])
+    except _ODD as error:
         raise ReadError(f"streeteasy: the page's listings couldn't be read ({error!r})") from error
+    rows = _rows(text)
+    listings = []
+    problem = None
+    for edge in edges:
+        try:
+            listings.append(_listing(edge, rows))
+        except _ODD as error:
+            problem = error
+    if problem and not listings:
+        raise ReadError(f"streeteasy: none of the page's listings could be read ({problem!r})") from problem
+    return Page(listings, more, len(edges) - len(listings))
 
 
-def _listing(edge: dict[str, Any], text: str) -> Listing:
-    node = {name: _value(value, text) for name, value in edge['node'].items()}
-    place = node.get('geoPoint') or {}
-    photos = (_value(photo, text) for photo in node.get('photos') or [])
+def _listing(edge: dict[str, Any], rows: dict[str, str]) -> Listing:
+    node = {name: _value(value, rows) for name, value in edge['node'].items()}
+    place = node.get('geoPoint')
+    place = place if isinstance(place, dict) else {}
+    photos = node.get('photos')
+    photos = [_value(photo, rows) for photo in photos] if isinstance(photos, list) else []
     path = node.get('urlPath') or ''
     # A few listings have no street; their link, /building/<street>/<unit>, says where they are.
     street = node.get('street') or ' '.join(path.split('/')[2:3]).replace('-', ' ')
@@ -249,18 +272,41 @@ def _listing(edge: dict[str, Any], text: str) -> Listing:
         available=node.get('availableAt'),
         latitude=place.get('latitude'),
         longitude=place.get('longitude'),
-        photos=tuple(photo['url'] for photo in photos if photo and photo.get('url')),
+        photos=tuple(photo['url'] for photo in photos if isinstance(photo, dict) and photo.get('url')),
         by_owner=node.get('sourceType') == 'OWNER',
         sponsored=edge.get('__typename') == 'SponsoredRentalEdge',
     )
 
 
-def _value(value: Any, text: str) -> Any:  # noqa: ANN401  (any JSON value)
-    """`value`, or what it points at: "$2a" stands for the JSON on the page's line that starts with `2a:`."""
+def _value(value: Any, rows: dict[str, str]) -> Any:  # noqa: ANN401  (any JSON value)
+    """`value`, or what it points at: "$2a" stands for the JSON stored as `2a`."""
     if not (isinstance(value, str) and value.startswith('$')):
         return value
-    line = re.search(rf'^{re.escape(value[1:])}:(?=[\[{{])', text, re.MULTILINE)
-    return _JSON.raw_decode(text, line.end())[0] if line else None
+    row = rows.get(value[1:], '')
+    return json.loads(row) if row.startswith(('[', '{')) else None
+
+
+_NAME = re.compile(rb'[0-9a-f]+')
+_TEXT_ROW = re.compile(rb'[0-9a-f]+:T([0-9a-f]+),')
+
+
+def _rows(text: str) -> dict[str, str]:
+    """What the page stores by name: `2a:<JSON>` up to the end of the line, or `2a:T<length>,<text>`, which has no
+    line end. The length is hexadecimal and in bytes."""
+    data = text.encode(errors='surrogatepass')
+    rows = {}
+    at = 0
+    while at < len(data):
+        if stored := _TEXT_ROW.match(data, at):
+            at = stored.end() + int(stored[1], 16)
+            continue
+        end = data.find(b'\n', at)
+        end = len(data) if end < 0 else end
+        name, _, value = data[at:end].partition(b':')
+        if _NAME.fullmatch(name):
+            rows[name.decode()] = value.decode(errors='surrogatepass')
+        at = end + 1
+    return rows
 
 
 def _range(low: int | None, high: int | None) -> str:
