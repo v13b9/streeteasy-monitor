@@ -10,7 +10,7 @@
     <tbody class="table-group-divider">
         {% for listing in contacted %}
         <tr>
-            <td>{{ listing["created_at"] | format_datetime }}</td>
+            <td>{{ listing["contacted_at"] | format_datetime }}</td>
             <td><a href="{{ listing['url'] }}" target="_blank">{{ listing["address"] }}</a></td>
             <td>{{ listing["neighborhood"] }}</td>
             <td>{{ listing["price"] | usd }}</td>

@@ -1,16 +1,22 @@
 # Storage
 
-Listings that were contacted are kept in a SQLite file, `data/db.sqlite3`.
+What the monitor remembers is in a SQLite file, `data/db.sqlite3`.
 
-## 1. Contacted listings
-Each listing SHALL be stored once, by its StreetEasy ID.
-
+## 1. Listings
 - *1.1 First use*
-  - **WHEN** the database doesn't exist
+  - **WHEN** the file doesn't exist
   - **THEN** it is created, empty
 - *1.2 Stored once*
-  - **WHEN** a listing that is already stored is added again
+  - **WHEN** a listing that is already stored is found again
+  - **THEN** nothing about it changes
+- *1.3 Contacted listings*
+  - **WHEN** contacted listings are read
+  - **THEN** only those are returned, the last one contacted first
+
+## 2. Upgrade
+- *2.1 Database from 2024*
+  - **WHEN** a database from the 2024 version is opened
+  - **THEN** its listings are kept and count as contacted, at the time they were
+- *2.2 Once*
+  - **WHEN** an upgraded database is opened again
   - **THEN** nothing changes
-- *1.3 Newest first*
-  - **WHEN** the listings are read
-  - **THEN** the one contacted last comes first

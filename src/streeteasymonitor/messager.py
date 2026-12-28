@@ -118,10 +118,10 @@ class Messager:
         }
     """
 
-    def __init__(self, monitor, listings):
-        self.field_values = monitor.config.get_field_values()
-        self.session = monitor.session
-        self.db = monitor.db
+    def __init__(self, field_values, session, db, listings):
+        self.field_values = field_values
+        self.session = session
+        self.db = db
         self.listings = listings
 
     def send_messages(self):
@@ -132,7 +132,7 @@ class Messager:
                 pageflow_id, reply_token = self.get_pageflow_id(listing['listing_id'])
                 if self.submit_message(pageflow_id, reply_token):
                     print('Message sent successfully\n')
-                    self.db.insert_new_listing(listing)
+                    self.db.set_contacted(listing['listing_id'])
                 else:
                     print('Error sending message: Failed to submit message\n')
             except Exception as e:

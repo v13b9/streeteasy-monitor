@@ -97,7 +97,7 @@ class Query:
                 raise ValueError(f'unknown area: {unknown[0]}')
             place = self.areas[0]
         elif self.areas:
-            filters.append('area:' + ','.join(str(areas()[area]) for area in self.areas))
+            filters.append('area:' + ','.join(map(str, sorted(areas()[area] for area in self.areas))))
         if self.min_beds is not None or self.max_beds is not None:
             filters.append(f'beds:{_range(self.min_beds, self.max_beds)}')
         if self.min_baths:
@@ -105,7 +105,7 @@ class Query:
         if self.amenities:
             if bad := [name for name in self.amenities if name not in AMENITIES]:
                 raise ValueError(f'unknown amenity: {bad[0]}')
-            filters.append('amenities:' + ','.join(self.amenities))
+            filters.append('amenities:' + ','.join(sorted(self.amenities)))
         path = '/'.join(['/for-rent', quote(place), *(['|'.join(filters)] if filters else [])])
         return f'{SITE}{path}?sort_by=listed_desc' + (f'&page={page}' if page > 1 else '')
 

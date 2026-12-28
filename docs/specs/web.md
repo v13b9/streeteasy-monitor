@@ -8,7 +8,8 @@ A page on the user's own computer with a search form and the listings contacted 
   - **THEN** it shows the form and every contacted listing with its address, neighborhood and price
 - *1.2 Runs a search*
   - **WHEN** the form is sent with valid values
-  - **THEN** the search runs with those values and the new listings are shown with links to StreetEasy
+  - **THEN** the search runs with those values and listings that haven't been contacted are shown, without ads, with links to
+    StreetEasy
 - *1.3 Invalid form*
   - **WHEN** a required value is missing
   - **THEN** no search runs, and the page says what is wrong

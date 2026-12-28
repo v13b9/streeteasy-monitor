@@ -3,39 +3,29 @@
 import socket
 
 import pytest
+from pages import node, page
 
 from streeteasymonitor.database import Database
+from streeteasymonitor.reader import parse
 
 
 @pytest.fixture(autouse=True)
-def isolated(monkeypatch):
+def isolated(monkeypatch, tmp_path):
     def refuse(*args, **kwargs):
         raise RuntimeError('tests must not use the network')
 
     monkeypatch.setattr(socket.socket, 'connect', refuse)
     monkeypatch.setattr(socket, 'getaddrinfo', refuse)
-    for name, value in {'MESSAGE': 'Hello', 'PHONE': '', 'EMAIL': 'me@example.com', 'NAME': 'Sam'}.items():
-        monkeypatch.setenv(name, value)
+    monkeypatch.delenv('SMTP_PASSWORD', raising=False)
+    monkeypatch.chdir(tmp_path)
 
 
 @pytest.fixture
-def db(monkeypatch, tmp_path):
-    """A Database in a temporary folder. Every Database made during the test uses it."""
-
-    def init(self):
-        self.db_path = str(tmp_path / 'db.sqlite3')
-        self.create_table()
-
-    monkeypatch.setattr(Database, '__init__', init)
-    return Database()
+def db(tmp_path):
+    return Database(tmp_path / 'data' / 'db.sqlite3')
 
 
 @pytest.fixture
 def listing():
-    return {
-        'listing_id': '1',
-        'url': 'https://streeteasy.com/building/example/1a',
-        'price': '3000',
-        'address': '1 Example Street #1A',
-        'neighborhood': 'Park Slope',
-    }
+    """Makes a listing with this ID."""
+    return lambda id, **fields: parse(page(node(id, **fields)))[0][0]

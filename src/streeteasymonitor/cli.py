@@ -2,39 +2,60 @@
 
 import argparse
 import sys
-
-from .reader import ReadError
+from pathlib import Path
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog='streeteasy-monitor', description='Watch StreetEasy for new rentals.')
+    parser.add_argument(
+        '--folder',
+        type=Path,
+        default=Path(),
+        help='where settings.toml, .env and data/ are (default: the current folder)',
+    )
     commands = parser.add_subparsers(dest='command', required=True)
-    commands.add_parser('search', help='print new listings for the search in config.py')
-    commands.add_parser('web', help='open the web page on this computer')
-    command = parser.parse_args(argv).command
+    commands.add_parser('check', help='run every search once and email new listings, or print them')
+    commands.add_parser('web', help='serve the web page on this computer')
+    args = parser.parse_args(argv)
     try:
-        if command == 'web':
-            from .web import run
-
-            run()
-        else:
-            search()
+        return web(args.folder) if args.command == 'web' else check(args.folder)
     except ModuleNotFoundError as error:
         print(f'{error.name} is missing. Install the app too, as the README shows.', file=sys.stderr)
         return 1
-    except ReadError as error:
-        print(error, file=sys.stderr)
-        return 1
-    return 0
 
 
-def search() -> None:
-    from .config import Config
+def check(folder: Path) -> int:
+    from environs import Env
+
+    from . import monitor
     from .database import Database
-    from .monitor import find_new
+    from .settings import SettingsError, load
 
-    listings = find_new(Config.search, Database())
-    for listing in listings:
-        price = 'price not given' if listing.price is None else f'${listing.price:,}'
-        print(f'{listing.address}, {listing.neighborhood}: {price}  {listing.url}')
-    print(f'{len(listings)} new listings')
+    try:
+        settings = load(folder / 'settings.toml')
+        send = monitor.show
+        if settings.email:
+            env = Env()
+            env.read_env(str(folder / '.env'), recurse=False)
+            password = env.str('SMTP_PASSWORD', '')
+            if not password or not password.isascii():
+                raise SettingsError(
+                    f'to send email, set SMTP_PASSWORD in {folder / ".env"}'
+                    + (
+                        ': it has a character passwords for email cannot have, perhaps a copied space'
+                        if password
+                        else ''
+                    )
+                )
+            send = monitor.emailer(settings.email, password)
+    except SettingsError as error:
+        print(error, file=sys.stderr)
+        return 2
+    return 0 if monitor.check(settings, Database(folder / 'data' / 'db.sqlite3'), send) else 1
+
+
+def web(folder: Path) -> int:
+    from .web import run
+
+    run(folder)
+    return 0

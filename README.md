@@ -1,8 +1,7 @@
 # StreetEasy Monitor
 
-> **Being updated (December 2026).** The search works again after StreetEasy changed its pages. Email alerts and
-> contacting listings from the web page come next; see [the plan](docs/plans/refresh.md). Nothing is messaged
-> automatically any more.
+> **Being updated (December 2026).** Searching and email alerts work again. Contacting listings from the web page comes
+> next; see [the plan](docs/plans/refresh.md). Nothing is messaged automatically any more.
 
 Watches StreetEasy for new rentals that match your search, from the command line or a small web page.
 
@@ -12,8 +11,22 @@ $ git clone https://github.com/v13b9/streeteasy-monitor.git && cd streeteasy-mon
 $ python3.13 -m venv .venv && source .venv/bin/activate
 (.venv) $ pip install -e ".[app]"
 ```
-- `streeteasy-monitor search` prints new listings for the search in `src/streeteasymonitor/config.py`.
+Copy `settings.example.toml` to `settings.toml` and put your searches in it. Then:
+
+- `streeteasy-monitor check` runs every search once. The first run notes what is already listed; later runs email you
+  what is new, or print it if you haven't set up email.
 - `streeteasy-monitor web` serves a page with a search form at http://127.0.0.1:8002, on your own computer only.
+
+### Run it on a schedule
+Add a line like this with `crontab -e`, using your own path. It checks once an hour; please don't go much faster.
+```
+0 * * * * cd /path/to/streeteasy-monitor && .venv/bin/streeteasy-monitor check >> monitor.log 2>&1
+```
+
+### Coming from the 2024 version
+Run the commands from the same folder as before: your database in `data/` is upgraded, and the listings you contacted
+stay contacted. Searches moved from `config.py` to `settings.toml`. If you used the old cron scripts, remove their line
+with `crontab -e`.
 
 ### Use the reader in your own project
 ```bash

@@ -21,3 +21,5 @@ archive/
 .env
 .venv/
 .pytest_cache/
+settings.toml
+/data/
