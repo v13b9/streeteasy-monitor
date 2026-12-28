@@ -21,7 +21,8 @@
   - **WHEN** a listing has no street
   - **THEN** the street comes from its link
 - *1.6 Odd listing*
-  - **WHEN** a listing's location or photos make no sense, or the listing itself can't be read
+  - **WHEN** a listing's location or photos make no sense, or the listing itself can't be read, such as a price that
+    isn't a number
   - **THEN** it is returned without them, or left out and counted; the others are still read. If none can be read, that
     is an error
 

@@ -75,12 +75,29 @@ def test_references_after_text():
 
 
 @pytest.mark.parametrize(
-    'odd', [{'geoPoint': 'x'}, {'photos': {'url': 'x'}}, {'photos': ['x', None]}, {'geoPoint': [1]}, {'photos': 5}]
+    'odd',
+    [
+        {'geoPoint': 'x'},
+        {'geoPoint': [1]},
+        {'geoPoint': {'latitude': '40.6', 'longitude': -73.9}},
+        {'geoPoint': {'latitude': 40.6}},
+        {'geoPoint': '$2a'},
+        {'photos': {'url': 'x'}},
+        {'photos': ['x', None, {'url': 5}]},
+        {'photos': 5},
+    ],
 )
 def test_odd_details(odd):
     """reader 1.6: the listing is read without them"""
-    [listing], _, skipped = parse(page(node(1, **odd)))
+    [listing], _, skipped = parse(page(node(1, **odd), extra='2a:{broken'))
     assert (listing.id, listing.latitude, listing.photos, skipped) == (1, None, (), 0)
+
+
+@pytest.mark.parametrize('odd', [{'price': '3000'}, {'price': True}, {'bedroomCount': '1'}, {'areaName': 5}])
+def test_odd_listing_is_left_out(odd):
+    """reader 1.6: a price or room count that isn't a number can't be compared with a search"""
+    found, _, skipped = parse(page(node(1, **odd), node(2, price=None, bedroomCount=None)))
+    assert ([listing.id for listing in found], skipped) == ([2], 1)
 
 
 def test_odd_listing(make):

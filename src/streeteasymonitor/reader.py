@@ -252,13 +252,20 @@ def parse(html: str) -> Page:
 def _listing(edge: dict[str, Any], rows: dict[str, str]) -> Listing:
     node = {name: _value(value, rows) for name, value in edge['node'].items()}
     place = node.get('geoPoint')
-    place = place if isinstance(place, dict) else {}
+    at = (place.get('latitude'), place.get('longitude')) if isinstance(place, dict) else (None, None)
+    latitude, longitude = at if all(_is_number(value) for value in at) else (None, None)
     photos = node.get('photos')
     photos = [_value(photo, rows) for photo in photos] if isinstance(photos, list) else []
     path = node.get('urlPath') or ''
     # A few listings have no street; their link, /building/<street>/<unit>, says where they are.
     street = node.get('street') or ' '.join(path.split('/')[2:3]).replace('-', ' ')
     baths = node.get('fullBathroomCount')
+    for name in ('price', 'bedroomCount', 'livingAreaSize'):
+        if node.get(name) is not None and not _is_number(node[name]):
+            raise TypeError(f'{name} is {node[name]!r}')
+    for name in ('areaName', 'buildingType', 'availableAt'):
+        if not isinstance(node.get(name), str | None):
+            raise TypeError(f'{name} is {node[name]!r}')
     return Listing(
         id=int(node['id']),
         url=SITE + path,
@@ -270,12 +277,16 @@ def _listing(edge: dict[str, Any], rows: dict[str, str]) -> Listing:
         square_feet=node.get('livingAreaSize') or None,
         building_type=node.get('buildingType'),
         available=node.get('availableAt'),
-        latitude=place.get('latitude'),
-        longitude=place.get('longitude'),
-        photos=tuple(photo['url'] for photo in photos if isinstance(photo, dict) and photo.get('url')),
+        latitude=latitude,
+        longitude=longitude,
+        photos=tuple(photo['url'] for photo in photos if isinstance(photo, dict) and isinstance(photo.get('url'), str)),
         by_owner=node.get('sourceType') == 'OWNER',
         sponsored=edge.get('__typename') == 'SponsoredRentalEdge',
     )
+
+
+def _is_number(value: object) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool)
 
 
 def _value(value: Any, rows: dict[str, str]) -> Any:  # noqa: ANN401  (any JSON value)
@@ -283,7 +294,10 @@ def _value(value: Any, rows: dict[str, str]) -> Any:  # noqa: ANN401  (any JSON 
     if not (isinstance(value, str) and value.startswith('$')):
         return value
     row = rows.get(value[1:], '')
-    return json.loads(row) if row.startswith(('[', '{')) else None
+    try:
+        return json.loads(row) if row.startswith(('[', '{')) else None
+    except ValueError:
+        return None
 
 
 _NAME = re.compile(rb'[0-9a-f]+')
