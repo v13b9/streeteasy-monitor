@@ -74,27 +74,39 @@ def send(listing_id: str, sender: Sender, session: requests.Session | None = Non
 
 def _post(session: requests.Session, query: str, request: dict[str, Any]) -> dict[str, Any]:
     """StreetEasy's answer. NotSent if it is a clear no, Unclear if it is no clear answer."""
-    response = session.post(API, json={'query': query, 'variables': {'request': request}}, headers=HEADERS, timeout=25)
+    response = session.post(
+        API,
+        json={'query': query, 'variables': {'request': request}},
+        headers=HEADERS,
+        timeout=25,
+        allow_redirects=False,
+    )
     status = response.status_code
-    if status >= 500:
-        raise Unclear(f'HTTP {status}')
     try:
         body = response.json()
     except ValueError:
         body = None
-    data = body.get('data') if isinstance(body, dict) else None
+    body = body if isinstance(body, dict) else {}
+    data = body.get('data')
     answer = data.get('data') if isinstance(data, dict) else None
-    if isinstance(answer, dict) and (answer.get('message') or answer.get('errorFields')):
+    answer = answer if isinstance(answer, dict) else {}
+    code = answer.get('code')
+    if code == 200 and ('returnConfig' in answer or 'pageflowId' in answer):
+        return answer
+    # From here on it wasn't accepted. Only a clear no may count as not sent, or the message could go out twice.
+    if status >= 500 or status == 408 or 300 <= status < 400:
+        raise Unclear(f'HTTP {status}')
+    if answer.get('message') or answer.get('errorFields'):
+        if isinstance(code, int) and (code >= 500 or code == 408):
+            raise Unclear(f'StreetEasy said: {code} {answer.get("message")}')
         reason = [answer.get('message'), answer.get('errorFields')]
         raise NotSent('StreetEasy said: ' + ' '.join(str(part) for part in reason if part))
-    if isinstance(body, dict) and not data and body.get('errors'):
+    if 'data' not in body and body.get('errors'):  # with "data": null, it had already started on the request
         error = body['errors'][0] if isinstance(body['errors'], list) else body['errors']
         raise NotSent(f'StreetEasy said: {error.get("message") if isinstance(error, dict) else error}')
-    if status != 200:
+    if status >= 400:
         raise NotSent(f'StreetEasy refused: HTTP {status}')
-    if not isinstance(answer, dict) or answer.get('code') != 200:
-        raise Unclear('an answer that makes no sense')
-    return answer
+    raise Unclear('an answer that makes no sense')
 
 
 def _never_connected(error: requests.RequestException) -> bool:

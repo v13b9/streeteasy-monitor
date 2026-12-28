@@ -12,10 +12,11 @@ the web page. Nothing else sends messages.
   - **WHEN** StreetEasy's answer says the message was accepted
   - **THEN** it counts as sent, and the answer's name for who gets it is returned
 - *1.3 Not sent*
-  - **WHEN** the form doesn't open, or StreetEasy turns the message down
+  - **WHEN** the form doesn't open, StreetEasy clearly turns the message down, or it can't be reached at all
   - **THEN** that is an error with StreetEasy's reason, whatever the HTTP status
 - *1.4 Unclear*
-  - **WHEN** the message goes out but no clear answer comes back: a timeout, a server error, or one that makes no sense
+  - **WHEN** the message goes out but no clear answer comes back: a timeout, a
+    redirect, a server error, or one that makes no sense
   - **THEN** it is reported as maybe sent
 
 ## 2. The Contact button

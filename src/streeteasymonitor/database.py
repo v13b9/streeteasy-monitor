@@ -1,5 +1,6 @@
 """What the monitor remembers, in a SQLite file."""
 
+import secrets
 import sqlite3
 from collections.abc import Generator, Iterable
 from contextlib import contextmanager
@@ -28,12 +29,16 @@ _UPGRADES = (
     CREATE TABLE searches (search TEXT PRIMARY KEY, newest INTEGER NOT NULL);
     CREATE TABLE seen (search TEXT, listing_id TEXT, PRIMARY KEY (search, listing_id)) WITHOUT ROWID;
     """,
-    # 1 to 2. What became of contacting it: started, sent or unclear.
+    # 1 to 2. What became of contacting it (started, sent, unclear or undone), and which attempt that is about.
     """
     ALTER TABLE listings ADD COLUMN contact TEXT;
+    ALTER TABLE listings ADD COLUMN claim TEXT;
     UPDATE listings SET contact = 'sent' WHERE contacted_at IS NOT NULL;
     """,
 )
+
+_CAN_UNDO = "(contact = 'unclear' OR contact = 'started' AND contacted_at < datetime('now', '-2 minutes'))"
+_THIS_ATTEMPT = "contact = 'started' AND claim = :claim"
 
 
 class Database:
@@ -100,7 +105,8 @@ class Database:
         """Listings waiting to be emailed, newest first."""
         with self._open() as db:
             return db.execute(
-                'SELECT * FROM listings WHERE to_email ORDER BY CAST(listing_id AS INTEGER) DESC'
+                'SELECT * FROM listings WHERE to_email AND contacted_at IS NULL'
+                ' ORDER BY CAST(listing_id AS INTEGER) DESC'
             ).fetchall()
 
     def emailed(self, listings: Iterable[sqlite3.Row]) -> None:
@@ -114,14 +120,16 @@ class Database:
         """Contacted listings, the last one first."""
         with self._open() as db:
             return db.execute(
-                'SELECT * FROM listings WHERE contacted_at IS NOT NULL ORDER BY contacted_at DESC, id DESC'
+                f'SELECT *, {_CAN_UNDO} AS can_undo FROM listings WHERE contacted_at IS NOT NULL'
+                ' ORDER BY contacted_at DESC, id DESC'
             ).fetchall()
 
     def recent(self, count: int = 50) -> list[sqlite3.Row]:
         """The newest listings from the scheduled searches that haven't been contacted."""
         with self._open() as db:
             return db.execute(
-                'SELECT * FROM listings WHERE (to_email OR emailed_at IS NOT NULL) AND contacted_at IS NULL'
+                'SELECT * FROM listings WHERE contacted_at IS NULL'
+                " AND (to_email OR emailed_at IS NOT NULL OR contact = 'undone')"
                 ' ORDER BY CAST(listing_id AS INTEGER) DESC LIMIT ?',
                 (count,),
             ).fetchall()
@@ -143,29 +151,37 @@ class Database:
         with self._open() as db:
             return db.execute('SELECT * FROM listings WHERE listing_id = ?', (listing_id,)).fetchone()
 
-    def claim(self, listing_id: str) -> bool:
-        """Mark a listing as being contacted. False if it already was, or isn't stored: then don't contact it."""
-        return self._change(
-            "contacted_at = datetime('now'), contact = 'started'", 'contacted_at IS NULL', listing_id=listing_id
+    def claim(self, listing_id: str) -> str | None:
+        """Start contacting a listing. Returns a token for this attempt, or None if it already was contacted, or
+        isn't stored: then don't contact it."""
+        claim = secrets.token_hex(8)
+        done = self._change(
+            "contacted_at = datetime('now'), contact = 'started', claim = :claim",
+            'contacted_at IS NULL',
+            listing_id=listing_id,
+            claim=claim,
+        )
+        return claim if done else None
+
+    def sent(self, listing_id: str) -> None:
+        """Record that a message was sent, whatever happened to its claim meanwhile."""
+        self._change(
+            "contacted_at = coalesce(contacted_at, datetime('now')), contact = 'sent'", 'TRUE', listing_id=listing_id
         )
 
-    def finish(self, listing_id: str, contact: str) -> None:
-        """Record what became of a claim: sent or unclear."""
-        self._change('contact = :contact', 'contacted_at IS NOT NULL', listing_id=listing_id, contact=contact)
+    def unclear(self, listing_id: str, claim: str | None) -> None:
+        """Record that this attempt's message may have been sent."""
+        self._change("contact = 'unclear'", _THIS_ATTEMPT, listing_id=listing_id, claim=claim)
 
-    def release(self, listing_id: str) -> None:
-        """Undo a claim, because the message wasn't sent."""
-        self._change('contacted_at = NULL, contact = NULL', 'TRUE', listing_id=listing_id)
+    def release(self, listing_id: str, claim: str) -> None:
+        """Undo this attempt, because its message wasn't sent."""
+        self._change('contacted_at = NULL, contact = NULL', _THIS_ATTEMPT, listing_id=listing_id, claim=claim)
 
     def undo(self, listing_id: str) -> bool:
         """Let a listing be contacted again, unless its message was sent or may still be going out."""
-        return self._change(
-            'contacted_at = NULL, contact = NULL',
-            "(contact = 'unclear' OR contact = 'started' AND contacted_at < datetime('now', '-2 minutes'))",
-            listing_id=listing_id,
-        )
+        return self._change("contacted_at = NULL, contact = 'undone', claim = NULL", _CAN_UNDO, listing_id=listing_id)
 
-    def _change(self, change: str, condition: str, **values: str) -> bool:
+    def _change(self, change: str, condition: str, **values: str | None) -> bool:
         with self._open() as db:
             done = db.execute(f'UPDATE listings SET {change} WHERE listing_id = :listing_id AND {condition}', values)
             return done.rowcount == 1

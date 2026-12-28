@@ -1,5 +1,7 @@
 import sqlite3
 
+import pytest
+
 from streeteasymonitor.database import Database
 
 
@@ -56,23 +58,60 @@ def test_upgrade(tmp_path, listing):
         db.record('a', 8, [listing(8)], [])  # not contacted, and stays so when opened again
 
 
+def age(db):
+    """Make every claim five minutes old."""
+    with sqlite3.connect(db.path) as conn:
+        conn.execute("UPDATE listings SET contacted_at = datetime('now', '-5 minutes')")
+
+
 def test_claim(db, listing):
     """storage 1.4: once, unless it is undone"""
     db.store([listing(1)])
-    assert [db.claim('1'), db.claim('1'), db.claim('2')] == [True, False, False]
-    db.release('1')
-    assert (db.contacted(), db.claim('1')) == ([], True)
+    claim = db.claim('1')
+    assert claim and not db.claim('1') and not db.claim('2')
+    db.release('1', claim)
+    assert db.contacted() == [] and db.claim('1')
 
 
 def test_contact_state(db, listing):
     """storage 1.4: what became of it; only what isn't known to be sent, or going on, can be undone"""
     db.store([listing(1)])
     db.claim('1')
-    assert (db.contacted()[0]['contact'], db.undo('1')) == ('started', False)  # may still be going on
-    with sqlite3.connect(db.path) as conn:
-        conn.execute("UPDATE listings SET contacted_at = datetime('now', '-5 minutes')")
-    assert (db.undo('1'), db.contacted()) == (True, [])
-    for state, undone in (('unclear', True), ('sent', False)):
-        db.claim('1')
-        db.finish('1', state)
-        assert (db.contacted()[0]['contact'], db.undo('1')) == (state, undone)
+    [row] = db.contacted()
+    assert (row['contact'], row['can_undo'], db.undo('1')) == ('started', 0, False)  # may still be going on
+    age(db)
+    assert (db.contacted()[0]['can_undo'], db.undo('1'), db.contacted()) == (1, True, [])
+    assert [row['listing_id'] for row in db.recent()] == ['1']  # so that it can be contacted from the page
+    db.unclear('1', db.claim('1'))
+    assert (db.contacted()[0]['contact'], db.undo('1')) == ('unclear', True)
+    db.claim('1')
+    db.sent('1')
+    age(db)
+    assert (db.contacted()[0]['contact'], db.contacted()[0]['can_undo'], db.undo('1')) == ('sent', 0, False)
+
+
+@pytest.mark.parametrize('first_sent', [True, False])
+def test_undone_during_a_slow_send(db, listing, first_sent):
+    """storage 1.4: a send that was undone too early changes nothing of a later one, but its success is kept"""
+    db.store([listing(1)])
+    slow = db.claim('1')
+    age(db)
+    db.undo('1')
+    if first_sent:
+        db.sent('1')
+        assert not db.claim('1')
+        return
+    second = db.claim('1')
+    db.release('1', slow)
+    db.unclear('1', slow)
+    assert (db.claim('1'), db.contacted()[0]['contact']) == (None, 'started')
+    db.sent('1')
+    db.release('1', second)
+    assert db.contacted()[0]['contact'] == 'sent'
+
+
+def test_contacted_while_waiting_to_be_emailed(db, listing):
+    """monitor 1.4: then it isn't news any more"""
+    db.record('a', 1, [], [listing(1)])
+    db.claim('1')
+    assert db.to_email() == []

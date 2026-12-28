@@ -17,6 +17,8 @@
                 {% if can_contact %}{{ contact_button(listing) }}{% endif %}
                 {% elif listing['contact'] == 'sent' %}
                 {{ listing['contacted_at'] | format_datetime }}
+                {% elif not listing['can_undo'] %}
+                sending…
                 {% else %}
                 {{ 'maybe sent' if listing['contact'] == 'unclear' else 'unfinished' }}
                 <button class="btn btn-sm btn-outline-secondary" hx-post="{{ url_for('undo', listing_id=listing['listing_id']) }}"

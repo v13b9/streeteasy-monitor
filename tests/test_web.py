@@ -1,4 +1,5 @@
 import re
+import sqlite3
 from types import SimpleNamespace
 
 import pytest
@@ -81,7 +82,7 @@ def test_shows_listings(client, db, listing):
     db.record('b', 0, [], [listing(5)])  # waiting to be emailed
     db.store([listing(4)])
     db.claim('1')
-    db.finish('1', 'sent')
+    db.sent('1')
     text = client.get('/').text
     assert 'name="min_price"' in text
     new, contacted = text.split('>Contacted<')
@@ -206,7 +207,12 @@ class TestContact:
     def test_stopped_partway(self, client, db):
         """contact 2.3: the program died before it knew"""
         db.claim('9')
-        assert 'unfinished' in client.get('/').text
+        text = client.get('/').text
+        assert 'sending' in text and '/undo/' not in text
+        with sqlite3.connect(db.path) as conn:
+            conn.execute("UPDATE listings SET contacted_at = datetime('now', '-5 minutes')")
+        text = client.get('/').text
+        assert 'unfinished' in text and '/undo/9' in text
 
     def test_only_this_page(self, client, messages, monkeypatch):
         """contact 2.5: no token, another host name, or inside another page"""

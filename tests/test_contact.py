@@ -18,10 +18,12 @@ class FakeSession(requests.Session):
         super().__init__()
         self.answers = list(answers)
         self.sent = []
+        self.redirects = []
 
     def post(self, url, json=None, **kwargs):  # ty: ignore[incompatible-method-override]
         assert json
         self.sent.append(json['variables']['request'])
+        self.redirects.append(kwargs.get('allow_redirects'))
         return respond(self.answers.pop(0))
 
 
@@ -78,7 +80,7 @@ def test_sent(config, name):
         ([OPENED, {'code': 400, 'message': 'Invalid', 'errorFields': ['email']}], r"Invalid \['email'\]"),
         ([OPENED, {'code': 200, 'message': None, 'errorFields': ['phone']}], r"said: \['phone'\]"),
         ([OPENED, (400, {'code': 400, 'message': 'Invalid email'})], 'StreetEasy said: Invalid email'),
-        ([OPENED, '{"data": null, "errors": [{"message": "Unknown field"}]}'], 'StreetEasy said: Unknown field'),
+        ([OPENED, '{"errors": [{"message": "Unknown field"}]}'], 'StreetEasy said: Unknown field'),
         ([OPENED, 403], 'HTTP 403'),
         ([OPENED, 429], 'HTTP 429'),
         ([OPENED, requests.ConnectTimeout()], "couldn't be reached"),
@@ -93,9 +95,35 @@ def test_not_sent(answers, reason):
 
 @pytest.mark.parametrize(
     'answer',
-    [500, 502, '<html>', None, {}, (500, {'code': 500}), requests.ReadTimeout(), requests.ConnectionError('cut')],
+    [
+        500,
+        (500, {'code': 400, 'message': 'Invalid'}),
+        '<html>',
+        None,
+        {},
+        '{"data": null, "errors": [{"message": "Internal server error", "path": ["data"]}]}',
+        {'code': 504, 'message': 'Gateway timeout'},
+        204,
+        302,
+        307,
+        408,
+        requests.ReadTimeout(),
+        requests.ConnectionError('cut'),
+    ],
 )
 def test_unclear(answer):
     """contact 1.4: no clear answer after the message went out"""
     with pytest.raises(Unclear):
         send('7', SENDER, FakeSession(OPENED, answer))
+
+
+def test_accepted_with_another_status():
+    """contact 1.2: StreetEasy's answer counts, not the HTTP status"""
+    assert send('7', SENDER, FakeSession(OPENED, (202, SENT))) == 'Pat Broker'
+
+
+def test_redirects_are_not_followed():
+    """contact 1.4: following one could send the message again"""
+    session = FakeSession(OPENED, SENT)
+    send('7', SENDER, session)
+    assert session.redirects == [False, False]

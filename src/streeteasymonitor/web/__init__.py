@@ -93,17 +93,18 @@ def _contact(db: Database, listing_id: str, sender: messages.Sender | None) -> t
     """Send the message, once. Returns what to show in the button's place ('' for the button) and what to say."""
     if sender is None:
         return '', 'Not sent. NAME, EMAIL and MESSAGE are not all set.'
-    if not db.claim(listing_id):
+    claim = db.claim(listing_id)
+    if not claim:
         return 'Contacted', 'Already contacted.'
     try:
         recipient = messages.send(listing_id, sender)
     except messages.NotSent as error:
-        db.release(listing_id)
+        db.release(listing_id, claim)
         return '', f'Not sent. {error}'
     except messages.Unclear:
-        db.finish(listing_id, 'unclear')
+        db.unclear(listing_id, claim)
         return 'Maybe sent', 'This may have been sent: check your email for a confirmation from StreetEasy.'
-    db.finish(listing_id, 'sent')
+    db.sent(listing_id)
     return 'Sent', f'Sent to {recipient}.' if recipient else 'Sent.'
 
 
