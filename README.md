@@ -1,4 +1,8 @@
 # StreetEasy Monitor
+
+> **Being updated (December 2026).** StreetEasy changed its results page, so the search in this version no longer
+> finds listings. A working version is on its way; see [the plan](docs/plans/refresh.md).
+
 Python script that checks StreetEasy for new rentals matching search criteria and automatically messages new matches.
 
 Includes a Flask application that provides a messaging interface and displays contacted listings, plus optional helper scripts for setting up a cron job to run the script continuously.
@@ -32,7 +36,7 @@ Run the script using the values in the `defaults` dictionary found in `src/stree
 ```
 
 ### Run Flask application 
-The application will run on port 8002 by default (can be changed in `app/app.py`).
+The application runs at http://127.0.0.1:8002, on your own computer only (the port can be changed in `app/app.py`).
 ```bash
 (.venv) $ python -m app.app
 ```
@@ -73,7 +77,7 @@ Stop the cron job
 ## Installation
 ### Clone project
 ```bash
-$ git clone https://github.com/joeschermer/streeteasy-monitor.git
+$ git clone https://github.com/v13b9/streeteasy-monitor.git
 $ cd streeteasy-monitor
 ````
 ### (Recommended) Install Python and set up virtual environment using [pyenv](https://github.com/pyenv/)  

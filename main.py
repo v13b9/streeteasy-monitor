@@ -1,5 +1,5 @@
-from src.streeteasymonitor.monitor import Monitor
 from src.streeteasymonitor.config import Config
+from src.streeteasymonitor.monitor import Monitor
 
 
 def main(**kwargs):

@@ -1,9 +1,9 @@
 import requests
 
-from src.streeteasymonitor.search import Search
+from src.streeteasymonitor.config import Config
 from src.streeteasymonitor.database import Database
 from src.streeteasymonitor.messager import Messager
-from src.streeteasymonitor.config import Config
+from src.streeteasymonitor.search import Search
 
 
 class Monitor:

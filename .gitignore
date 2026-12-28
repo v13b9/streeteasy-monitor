@@ -12,12 +12,12 @@ cron_job/
 cron/cron.dat
 cron/cron.log
 __pycache__/
-test.*
 *.log
 fe_test.py
 archive/
 flask_test/
-tests/
 archive/
 *.sqlite3
 .env
+.venv/
+.pytest_cache/

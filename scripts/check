@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Every check. CHECK_FAST=1 skips the tests; CI runs all of it. No test uses the network.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+run=(uv run --frozen)
+
+uv sync --frozen -q
+bash -n cron/*.sh
+"${run[@]}" ruff check .
+"${run[@]}" ruff format --check .
+"${run[@]}" ty check
+"${run[@]}" python scripts/trace.py .
+if [ -z "${CHECK_FAST:-}" ]; then "${run[@]}" pytest -q; fi
+echo "checks passed"

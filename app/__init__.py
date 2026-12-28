@@ -1,16 +1,17 @@
-from datetime import datetime, timedelta, UTC
+import os
+import secrets
+from datetime import UTC, datetime, timedelta
 
-from dateutil.tz import gettz
-from flask_bootstrap import Bootstrap5
-from flask import Flask, flash, request, redirect, render_template, session, url_for
 import requests
 import timeago
+from dateutil.tz import gettz
+from flask import Flask, redirect, render_template, request, session, url_for
+from flask_bootstrap import Bootstrap5
 
+from main import main
 from src.streeteasymonitor.database import Database
 
 from .forms import SearchForm
-
-from main import main
 
 
 def create_app():
@@ -18,11 +19,11 @@ def create_app():
     offermate_lookup_api = 'https://offermate.app/unit_lookup'
 
     app = Flask(__name__)
-    bootstrap = Bootstrap5(app)
+    Bootstrap5(app)
     db = Database()
 
     class FlaskConfig:
-        SECRET_KEY = 'dev'
+        SECRET_KEY = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
 
     app.config.from_object(FlaskConfig())
 
@@ -45,7 +46,7 @@ def create_app():
         datetime_formatted = f'{date_formatted} {time_formatted}'
 
         return time_ago if now - parsed < timedelta(hours=8) else datetime_formatted
-    
+
     @app.route('/', methods=['GET', 'POST'])
     def index():
         form = SearchForm()
@@ -63,7 +64,7 @@ def create_app():
 
             print('Invalid form submission\n')
             return redirect(url_for('index'))
-        
+
         data = session.pop('data', None)
 
         return render_template(
@@ -71,7 +72,6 @@ def create_app():
             listings=db.get_listings_sorted(),
             form=SearchForm(data=data),
         )
-    
 
     @app.route('/<path:url>', methods=['GET'])
     def url(url):
@@ -79,10 +79,7 @@ def create_app():
             params = {'q': url}
             r = requests.get(offermate_lookup_api, params=params)
             json = r.json()
-            if (
-                json.get('matching_listings')
-                and json['matching_listings'][0]['similarity_type'] == 'exact_match'
-            ):
+            if json.get('matching_listings') and json['matching_listings'][0]['similarity_type'] == 'exact_match':
                 paddaddy_id = json['matching_listings'][0]['url']
                 redirect_url = paddaddy_base_url + paddaddy_id
             else:

@@ -69,7 +69,9 @@ class Config:
     def get_headers(self):
         self.ua = UserAgent()
         self.random_user_agent = self.ua.random
-        self.default_user_agent = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36'
+        self.default_user_agent = (
+            'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36'
+        )
         self.user_agent = self.random_user_agent or self.default_user_agent
 
         return {
