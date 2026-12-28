@@ -5,8 +5,9 @@ never contacts anyone about a listing.
 
 ## 1. New listings
 - *1.1 First run*
-  - **WHEN** a search runs for the first time, or its filters were changed
-  - **THEN** what is already listed is noted, not sent
+  - **WHEN** a search runs for the first time, or its filters or what it skips were changed
+  - **THEN** what is on its first five pages is noted, not sent. Listings older than that can still be sent later, if
+    they move up
 - *1.2 New listing*
   - **WHEN** a later run finds a listing for the first time
   - **THEN** it is sent once, however many searches or runs find it
@@ -18,7 +19,7 @@ never contacts anyone about a listing.
   - **THEN** it isn't sent
 - *1.5 New search beside an old one*
   - **WHEN** a search running for the first time and an older one both find a new listing
-  - **THEN** it is still sent
+  - **THEN** it is still sent for the older one, in the next run if the older one failed in this one
 
 ## 2. Sending
 - *2.1 Email*
@@ -35,3 +36,6 @@ never contacts anyone about a listing.
 - *3.1 One search fails*
   - **WHEN** a search can't be read
   - **THEN** the reason is printed, the others still run, and the command exits with 1
+- *3.2 Already running*
+  - **WHEN** a check starts while another is going
+  - **THEN** it says so, does nothing, and exits with 1

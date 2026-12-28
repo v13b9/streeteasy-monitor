@@ -38,8 +38,15 @@ def check(folder: Path) -> int:
             env = Env()
             env.read_env(str(folder / '.env'), recurse=False)
             password = env.str('SMTP_PASSWORD', '')
-            if not password:
-                raise SettingsError(f'to send email, set SMTP_PASSWORD in {folder / ".env"}')
+            if not password or not password.isascii():
+                raise SettingsError(
+                    f'to send email, set SMTP_PASSWORD in {folder / ".env"}'
+                    + (
+                        ': it has a character passwords for email cannot have, perhaps a copied space'
+                        if password
+                        else ''
+                    )
+                )
             send = monitor.emailer(settings.email, password)
     except SettingsError as error:
         print(error, file=sys.stderr)

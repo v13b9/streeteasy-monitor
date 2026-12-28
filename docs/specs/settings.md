@@ -14,5 +14,5 @@ Searches and email settings live in `settings.toml`; `settings.example.toml` sho
   - **WHEN** `settings.example.toml` is copied as it is
   - **THEN** it is valid
 - *1.4 No password*
-  - **WHEN** there is an `[email]` section but no `SMTP_PASSWORD`
+  - **WHEN** there is an `[email]` section but no `SMTP_PASSWORD`, or one with characters it can't have
   - **THEN** the command says so, and nothing is fetched

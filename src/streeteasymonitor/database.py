@@ -23,8 +23,10 @@ _UPGRADES = (
     ALTER TABLE listings ADD COLUMN bedrooms INTEGER;
     ALTER TABLE listings ADD COLUMN contacted_at TIMESTAMP;
     ALTER TABLE listings ADD COLUMN to_email INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE listings ADD COLUMN emailed_at TIMESTAMP;
     UPDATE listings SET contacted_at = created_at;
-    CREATE TABLE searches (url TEXT PRIMARY KEY, newest INTEGER NOT NULL);
+    CREATE TABLE searches (search TEXT PRIMARY KEY, newest INTEGER NOT NULL);
+    CREATE TABLE seen (search TEXT, listing_id TEXT, PRIMARY KEY (search, listing_id)) WITHOUT ROWID;
     """,
 )
 
@@ -49,34 +51,58 @@ class Database:
         finally:
             db.close()
 
-    def newest(self, url: str) -> int | None:
+    @contextmanager
+    def only_run(self) -> Generator[bool]:
+        """Whether no other run is going. Held until the block ends, or the program does."""
+        lock = sqlite3.connect(self.path.with_name('running.sqlite3'), timeout=0, isolation_level=None)
+        try:
+            only = True
+            try:
+                lock.execute('BEGIN EXCLUSIVE')
+            except sqlite3.OperationalError as error:
+                if error.sqlite_errorname != 'SQLITE_BUSY':
+                    raise
+                only = False
+            yield only
+        finally:
+            lock.close()
+
+    def newest(self, search: str) -> int | None:
         """The newest listing ID when this search last ran, or None if it never has."""
         with self._open() as db:
-            row = db.execute('SELECT newest FROM searches WHERE url = ?', (url,)).fetchone()
+            row = db.execute('SELECT newest FROM searches WHERE search = ?', (search,)).fetchone()
         return row['newest'] if row else None
 
-    def record(self, url: str, newest: int, listings: Iterable[Listing], to_email: bool) -> None:
-        """Store what a search found. Listings already stored are left as they are."""
+    def record(self, search: str, newest: int, found: Iterable[Listing], wanted: Iterable[Listing]) -> None:
+        """Store what a search found. Of the wanted listings, those new to this search and never emailed are
+        marked to be emailed."""
         with self._open() as db:
-            db.executemany(
-                'INSERT OR IGNORE INTO listings (listing_id, url, price, address, neighborhood, bedrooms, to_email)'
-                ' VALUES (?, ?, ?, ?, ?, ?, ?)',
-                # Oldest first, so that the newest gets the highest row number.
-                [
-                    (str(x.id), x.url, x.price, x.address, x.neighborhood, x.bedrooms, to_email)
-                    for x in sorted(listings, key=lambda x: x.id)
-                ],
-            )
-            db.execute('INSERT OR REPLACE INTO searches (url, newest) VALUES (?, ?)', (url, newest))
+            for listing in wanted:
+                seen = db.execute('SELECT 1 FROM seen WHERE search = ? AND listing_id = ?', (search, str(listing.id)))
+                if not seen.fetchone():
+                    _store(db, listing)
+                    db.execute(
+                        'UPDATE listings SET to_email = 1 WHERE listing_id = ? AND emailed_at IS NULL',
+                        (str(listing.id),),
+                    )
+            for listing in found:
+                _store(db, listing)
+                db.execute('INSERT OR IGNORE INTO seen (search, listing_id) VALUES (?, ?)', (search, str(listing.id)))
+            db.execute('INSERT OR REPLACE INTO searches (search, newest) VALUES (?, ?)', (search, newest))
 
     def to_email(self) -> list[sqlite3.Row]:
-        """New listings that haven't been emailed, newest first."""
+        """Listings waiting to be emailed, newest first."""
         with self._open() as db:
-            return db.execute('SELECT * FROM listings WHERE to_email ORDER BY id DESC').fetchall()
+            return db.execute(
+                'SELECT * FROM listings WHERE to_email ORDER BY CAST(listing_id AS INTEGER) DESC'
+            ).fetchall()
 
     def emailed(self, listings: Iterable[sqlite3.Row]) -> None:
         with self._open() as db:
-            db.executemany('UPDATE listings SET to_email = 0 WHERE id = ?', [(row['id'],) for row in listings])
+            db.executemany(
+                'UPDATE listings SET to_email = 0, emailed_at = CURRENT_TIMESTAMP WHERE id = ?',
+                [(row['id'],) for row in listings],
+            )
 
     def contacted(self) -> list[sqlite3.Row]:
         """Contacted listings, the last one first."""
@@ -88,3 +114,11 @@ class Database:
     def set_contacted(self, listing_id: str) -> None:
         with self._open() as db:
             db.execute('UPDATE listings SET contacted_at = CURRENT_TIMESTAMP WHERE listing_id = ?', (listing_id,))
+
+
+def _store(db: sqlite3.Connection, listing: Listing) -> None:
+    db.execute(
+        'INSERT OR IGNORE INTO listings (listing_id, url, price, address, neighborhood, bedrooms)'
+        ' VALUES (?, ?, ?, ?, ?, ?)',
+        (str(listing.id), listing.url, listing.price, listing.address, listing.neighborhood, listing.bedrooms),
+    )

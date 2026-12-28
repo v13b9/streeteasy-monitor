@@ -10,9 +10,9 @@ def test_starts_empty(db):
 
 def test_stored_once(db, listing):
     """storage 1.2: finding a listing again changes nothing"""
-    db.record('a', 1, [listing(1)], to_email=True)
+    db.record('a', 1, [listing(1)], [listing(1)])
     db.emailed(db.to_email())
-    db.record('b', 1, [listing(1, price=9999)], to_email=True)
+    db.record('b', 1, [listing(1, price=9999)], [listing(1, price=9999)])
     assert db.to_email() == []
     db.set_contacted('1')
     [stored] = db.contacted()
@@ -21,7 +21,7 @@ def test_stored_once(db, listing):
 
 def test_contacted(db, listing):
     """storage 1.3: only contacted ones, the last first"""
-    db.record('a', 3, [listing(n) for n in (1, 2, 3, 4)], to_email=False)
+    db.record('a', 3, [listing(n) for n in (1, 2, 3, 4)], [])
     with sqlite3.connect(db.path) as conn:
         for listing_id, day in (('1', '2024-01-01'), ('2', '2024-01-03'), ('3', '2024-01-02')):
             conn.execute('UPDATE listings SET contacted_at = ? WHERE listing_id = ?', (day, listing_id))
@@ -53,4 +53,4 @@ def test_upgrade(tmp_path, listing):
         [old] = db.contacted()
         assert (old['listing_id'], old['contacted_at'], old['address']) == ('7', '2024-06-18 12:00:00', '7 Old Street')
         assert db.to_email() == []
-        db.record('a', 8, [listing(8)], to_email=False)  # not contacted, and stays so when opened again
+        db.record('a', 8, [listing(8)], [])  # not contacted, and stays so when opened again

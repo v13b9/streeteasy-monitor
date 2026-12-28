@@ -58,6 +58,9 @@ def test_searches(read):
         ('[[search]]\nname = "A"\nareas = ["Park Slop"]', 'search "A": "Park Slop" is not one of the areas'),
         ('[[search]]\nname = "A"\namenities = ["moat"]', 'search "A": "moat" is not one of the amenities'),
         ('[[search]]\nname = "A"\nskip = [""]', 'search "A": skip must be a list'),
+        ('[[search]]\nname = "A"\nskip = [" "]', 'search "A": skip must be a list'),
+        ('[email]\nto = " "\nuser = "b"\n[[search]]\nname = "A"', 'to must be text'),
+        ('[email]\nto = "a"\nuser = "b"\nport = 99999\n[[search]]\nname = "A"', 'port must be a number'),
         ('[[search]]\nname = "A"\n[[search]]\nname = "A"', 'two searches are named "A"'),
         ('email = 1\n[[search]]\nname = "A"', 'email must be a section'),
         ('[email]\nto = "a@b.c"\n[[search]]\nname = "A"', r'\[email\] needs user'),
@@ -87,8 +90,16 @@ def test_example(read):
     assert read(f'{before}[email]\n{switched_on}\n\n{after}').email == Email('you@example.com', 'you@gmail.com')
 
 
-def test_no_password(tmp_path, capsys):
+def test_unreadable(tmp_path):
+    """settings 1.2: a folder in the file's place"""
+    with pytest.raises(SettingsError, match='directory'):
+        load(tmp_path)
+
+
+@pytest.mark.parametrize('password', ['', 'abcd\xa0efgh'], ids=['none', 'copied with an odd space'])
+def test_no_password(tmp_path, capsys, monkeypatch, password):
     """settings 1.4: says where the password goes"""
+    monkeypatch.setenv('SMTP_PASSWORD', password)
     (tmp_path / 'settings.toml').write_text('[email]\nto = "a@b.c"\nuser = "a@b.c"\n[[search]]\nname = "A"')
     assert cli.main(['--folder', str(tmp_path), 'check']) == 2
     assert 'set SMTP_PASSWORD in' in capsys.readouterr().err

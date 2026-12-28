@@ -70,6 +70,37 @@ def test_new_search_beside_an_old_one(run):
     assert run(last(2, 1), last(2, 1), searches=[TWO, ONE])[1] == [2]
 
 
+def test_old_search_fails_beside_a_new_one(run):
+    """monitor 1.5: also when the old one can't be read in that run"""
+    run(last(1))
+    assert run((500, ''), last(2, 1), searches=[ONE, TWO])[1] == []
+    assert run(last(2, 1), last(2, 1), searches=[ONE, TWO])[1] == [2]
+
+
+def test_same_filters_different_skip(run):
+    """monitor 1.1, monitor 1.2, monitor 1.3: searches that differ only in what they skip are separate"""
+    fussy, open_minded = Search('A', Query(), skip=('Gowanus',)), Search('B', Query())
+    both = [fussy, open_minded]
+    first = page(node(3, areaName='Gowanus'), node(1), more=False)
+    assert run(first, searches=both)[1] == []
+    pages = [page(node(100 - n, areaName='Gowanus')) for n in range(8)] + [first]
+    assert run(*pages, searches=both)[1] == [100, 99, 98, 97, 96, 95, 94, 93]
+    assert run(first, searches=[Search('A', Query())])[1] == []  # nothing skipped any more: a changed search
+
+
+def test_run_already_going(run, db, capsys):
+    """monitor 3.2: a second run at the same time does nothing"""
+    run(last(1))
+    again = []
+
+    def send(listings):
+        again.append(run(last(2, 1))[:2])
+
+    assert run(last(2, 1), send=send)[0]
+    assert again == [(False, [])]
+    assert 'another check is still running' in capsys.readouterr().err
+
+
 def test_send_fails(run, capsys):
     """monitor 2.3: sent with the next run instead"""
 
@@ -96,11 +127,11 @@ class FakeSMTP:
     def __init__(self, host, port, timeout):
         self.log.append((type(self).__name__, host, port))
 
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *error):
+    def close(self):
         pass
+
+    def quit(self):
+        raise smtplib.SMTPServerDisconnected('hung up')  # after accepting the message, which is fine
 
     def starttls(self):
         self.log.append('starttls')
@@ -118,7 +149,8 @@ def test_email(monkeypatch, db, listing, port, secured):
     monkeypatch.setattr(FakeSMTP, 'log', [])
     monkeypatch.setattr(smtplib, 'SMTP_SSL' if port == 465 else 'SMTP', FakeSMTP)
     found = [listing(1), listing(3, price=None, bedroomCount=0), listing(2, bedroomCount=None, areaName=None)]
-    db.record('a', 3, found, to_email=True)
+    for one in found:  # by several searches, in any order
+        db.record(f'search {one.id}', 3, [one], [one])
     monitor.emailer(Email('to@example.com', 'me@example.com', 'mail.example.com', port), 'secret')(db.to_email())
     *steps, message = FakeSMTP.log
     assert steps == [('FakeSMTP', 'mail.example.com', port), *secured, ('me@example.com', 'secret')]

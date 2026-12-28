@@ -1,9 +1,11 @@
 """One run: every search, then one email with what is new."""
 
+import json
 import smtplib
 import sqlite3
 import sys
 from collections.abc import Callable, Sequence
+from contextlib import suppress
 from email.message import EmailMessage
 
 from .database import Database
@@ -18,10 +20,16 @@ Send = Callable[[Sequence[sqlite3.Row]], None]
 
 def check(settings: Settings, db: Database, send: Send, reader: Reader | None = None) -> bool:
     """Run every search and pass new listings to `send`. False if anything failed; the reasons go to stderr."""
-    reader = reader or Reader()
+    with db.only_run() as only:
+        if not only:
+            print('another check is still running', file=sys.stderr)
+            return False
+        return _check(settings, db, send, reader or Reader())
+
+
+def _check(settings: Settings, db: Database, send: Send, reader: Reader) -> bool:
     fine = True
-    # Searches running for the first time go last: what they note as already listed may be news to another search.
-    for search in sorted(settings.searches, key=lambda search: db.newest(search.query.url()) is None):
+    for search in settings.searches:
         try:
             _run(search, db, reader)
         except ReadError as error:
@@ -39,13 +47,13 @@ def check(settings: Settings, db: Database, send: Send, reader: Reader | None = 
 
 def _run(search: Search, db: Database, reader: Reader) -> None:
     # A changed search counts as a new one, or everything it newly matches would be emailed.
-    url = search.query.url()
-    before = db.newest(url)
+    key = json.dumps([search.query.url(), *sorted(search.skip)])
+    before = db.newest(key)
     first = before is None
     results = reader.search(search.query, FIRST_PAGES if first else MOST_PAGES, back_to=before)
     found = [listing for listing in results.listings if not listing.sponsored]
     newest = max([listing.id for listing in found] + [before or 0])
-    db.record(url, newest, [listing for listing in found if search.wants(listing)], to_email=not first)
+    db.record(key, newest, found, [] if first else [listing for listing in found if search.wants(listing)])
     if first:
         print(f'{search.name}: first run, {len(found)} current listings noted; new ones will be sent from now on')
 
@@ -73,10 +81,15 @@ def emailer(email: Email, password: str) -> Send:
         message['To'] = email.to
         message.set_content('\n\n'.join(describe(listing) for listing in listings) + '\n')
         server = smtplib.SMTP_SSL if email.port == 465 else smtplib.SMTP
-        with server(email.host, email.port, timeout=30) as smtp:
+        smtp = server(email.host, email.port, timeout=30)
+        try:
             if email.port != 465:
                 smtp.starttls()
             smtp.login(email.user, password)
             smtp.send_message(message)
+            with suppress(OSError, smtplib.SMTPException):  # the message was accepted, so it counts as sent
+                smtp.quit()
+        finally:
+            smtp.close()
 
     return send

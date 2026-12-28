@@ -47,7 +47,7 @@ def load(path: Path) -> Settings:
         data = tomllib.loads(path.read_text(encoding='utf-8'))
     except FileNotFoundError:
         raise SettingsError(f'{path} not found: copy settings.example.toml to it and edit it') from None
-    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
+    except (OSError, tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
         raise SettingsError(f'{path}: {error}') from error
     _known(data, ('search', 'email'), str(path))
     tables = data.get('search')
@@ -71,7 +71,7 @@ def _search(table: dict[str, Any], number: int) -> Search:
             raise SettingsError(f'{where}: {key} must be a whole number')
     for key in _LISTS:
         value = table.get(key, [])
-        if not isinstance(value, list) or not all(isinstance(item, str) and item for item in value):
+        if not isinstance(value, list) or not all(isinstance(item, str) and item.strip() for item in value):
             raise SettingsError(f'{where}: {key} must be a list of names, like ["..."]')
     for key, known in (('areas', areas()), ('amenities', AMENITIES)):
         if unknown := [item for item in table.get(key, []) if item not in known]:
@@ -95,9 +95,11 @@ def _email(table: Any) -> Email:  # noqa: ANN401  (whatever the file holds)
         if key not in table:
             raise SettingsError(f'[email] needs {key}')
     for key, value in table.items():
-        kind = int if key == 'port' else str
-        if type(value) is not kind or not value:
-            raise SettingsError(f'[email]: {key} must be {"a number" if kind is int else "text"}')
+        if key == 'port':
+            if type(value) is not int or not 0 < value < 65536:
+                raise SettingsError('[email]: port must be a number from 1 to 65535')
+        elif not isinstance(value, str) or not value.strip():
+            raise SettingsError(f'[email]: {key} must be text')
     return Email(**table)
 
 

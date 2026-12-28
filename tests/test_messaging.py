@@ -22,7 +22,7 @@ FIELDS = {'message': 'Hello', 'phone': '', 'email': 'me@example.com', 'name': 'S
 
 
 def send(db, session, *listings):
-    db.record('a', 1, listings, to_email=False)
+    db.record('a', 1, listings, [])
     rows = [{'listing_id': str(listing.id), 'address': listing.address} for listing in listings]
     Messager(FIELDS, session, db, rows).send_messages()
 

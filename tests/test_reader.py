@@ -109,8 +109,8 @@ def test_repeated_on_a_page(make):
         (Query(areas=('ues',), max_price=4000), 'ues/price:-4000'),
         (Query(areas=('brooklyn',), min_price=0, max_price=4000), 'brooklyn/price:0-4000'),
         (
-            Query(('Park Slope', 'Carroll Gardens'), 3000, 4500, 0, 2, 2, ('pets', 'gym')),
-            'nyc/price:3000-4500|area:319,321|beds:0-2|baths>=2|amenities:pets,gym',
+            Query(('Carroll Gardens', 'Park Slope'), 3000, 4500, 0, 2, 2, ('pets', 'gym')),
+            'nyc/price:3000-4500|area:319,321|beds:0-2|baths>=2|amenities:gym,pets',
         ),
     ],
 )

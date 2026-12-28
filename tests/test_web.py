@@ -45,7 +45,7 @@ def post(client, **fields):
 
 def test_shows_contacted_listings(client, db, listing):
     """web 1.1: the page has the form and the contacted listings"""
-    db.record('a', 1, [listing(1), listing(2)], to_email=False)
+    db.record('a', 1, [listing(1), listing(2)], [])
     db.set_contacted('1')
     page = client.get('/').text
     assert 'name="min_price"' in page
@@ -56,7 +56,7 @@ def test_shows_contacted_listings(client, db, listing):
 
 def test_runs_a_search(client, searches, db, listing):
     """web 1.2: a valid form runs the search, and listings not contacted yet link to StreetEasy"""
-    db.record('a', 8, [listing(8)], to_email=False)
+    db.record('a', 8, [listing(8)], [])
     db.set_contacted('8')
     response = post(client, **FORM)
     assert 'href="https://streeteasy.com/building/1-example-street-brooklyn/9"' in response.text
