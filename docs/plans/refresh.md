@@ -50,6 +50,6 @@ Built: `docs/specs/storage.md`.
 - [x] Remove the cron scripts: starting or stopping them replaced the user's whole crontab
 ### Group 4: contacting and web page (requirement 3)
 - [x] Contact button, refreshed page and README
-- [ ] Tag v1.0.0
+- [x] Tag v1.0.0
 ### Group 5: in the apartment watcher
 - [ ] Install the tagged version; same listings and IDs as its own reader on the same saved pages

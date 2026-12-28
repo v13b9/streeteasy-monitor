@@ -11,8 +11,8 @@ like from a small web page.
 - **Considerate:** it pauses between pages, stops when StreetEasy says no, and never retries a captcha
 
 I wrote the first version by hand in 2024. StreetEasy has since rebuilt its results pages, and in December 2026 I rebuilt this
-to match, with tests and [specs](docs/specs), working with Claude Code. The first version messaged every match by itself;
-this one leaves that choice to you.
+to match, with tests and [specs](docs/specs). The first version messaged every match by itself; this one leaves that choice to
+you.
 
 ## Usage
 ```bash
@@ -50,7 +50,7 @@ with `crontab -e`.
 
 ### Use the reader in your own project
 ```bash
-$ pip install "git+https://github.com/v13b9/streeteasy-monitor"
+$ pip install "git+https://github.com/v13b9/streeteasy-monitor@v1.0.0"
 ```
 ```python
 from streeteasymonitor.reader import Query, Reader
