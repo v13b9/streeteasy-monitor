@@ -2,9 +2,9 @@
 # Every check. CHECK_FAST=1 skips the tests; CI runs all of it. No test uses the network.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-run=(uv run --frozen)
+run=(uv run --frozen --all-extras)
 
-uv sync --frozen -q
+uv sync --frozen --all-extras -q
 bash -n cron/*.sh
 "${run[@]}" ruff check .
 "${run[@]}" ruff format --check .

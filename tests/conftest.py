@@ -4,7 +4,7 @@ import socket
 
 import pytest
 
-from src.streeteasymonitor.database import Database
+from streeteasymonitor.database import Database
 
 
 @pytest.fixture(autouse=True)

@@ -1,18 +1,32 @@
 import re
 
 import pytest
+from pages import node, page
 
-import app as web
-from app import app as entry
+from streeteasymonitor import web
+from streeteasymonitor.reader import Query, ReadError, parse
 
-FORM = {'min_price': 3000, 'max_price': 4000, 'min_beds': 1, 'max_beds': 2, 'baths': 1, 'areas': ['Park Slope']}
+FORM = {
+    'min_price': 3000,
+    'max_price': 4000,
+    'min_beds': 0,
+    'max_beds': 2,
+    'min_baths': 1,
+    'areas': ['Park Slope'],
+    'amenities': ['pets'],
+}
 
 
 @pytest.fixture
 def searches(monkeypatch):
-    """The searches the page ran, without running them."""
+    """The searches the page ran. Each finds one listing."""
     ran = []
-    monkeypatch.setattr(web, 'main', lambda **kwargs: ran.append(kwargs))
+
+    def find_new(query, db):
+        ran.append(query)
+        return parse(page(node(9)))[0]
+
+    monkeypatch.setattr(web, 'find_new', find_new)
     return ran
 
 
@@ -36,28 +50,37 @@ def test_shows_contacted_listings(client, db, listing):
         assert text in page
 
 
-def test_runs_a_search(client, searches, db, listing):
-    """web 1.2: a valid form runs the search and returns the table"""
-    db.insert_new_listing(listing)
+def test_runs_a_search(client, searches):
+    """web 1.2: a valid form runs the search, and the new listings link to StreetEasy"""
     response = post(client, **FORM)
-    assert response.status_code == 200
-    assert '1 Example Street #1A' in response.text
-    [ran] = searches
-    assert (ran['min_price'], ran['max_price'], ran['areas']) == (3000, 4000, ['Park Slope'])
+    assert 'href="https://streeteasy.com/building/1-example-street-brooklyn/9"' in response.text
+    [query] = searches
+    assert (query.min_price, query.max_price, query.min_beds, query.min_baths) == (3000, 4000, 0, 1)
+    assert query.url() == Query(('Park Slope',), 3000, 4000, 0, 2, 1, ('pets',)).url()
 
 
 def test_invalid_form(client, searches):
-    """web 1.3: a form without a price runs nothing"""
+    """web 1.3: a form without a price runs nothing and says so"""
     response = post(client, **{k: v for k, v in FORM.items() if k != 'max_price'})
-    assert response.status_code == 302
+    assert 'Max Price' in response.text
     assert searches == []
+
+
+def test_search_fails(client, monkeypatch):
+    """web 1.4: the reason is shown"""
+
+    def refuse(query, db):
+        raise ReadError('streeteasy blocked: HTTP 403')
+
+    monkeypatch.setattr(web, 'find_new', refuse)
+    assert 'streeteasy blocked: HTTP 403' in post(client, **FORM).text
 
 
 def test_only_this_computer(monkeypatch, db):
     """web 2.1: served on the loopback address, debugger off"""
     started = {}
     monkeypatch.setattr('flask.Flask.run', lambda self, **kwargs: started.update(kwargs))
-    entry.run()
+    web.run()
     assert started['host'] == '127.0.0.1'
     assert started['debug'] is False
 

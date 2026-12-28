@@ -1,6 +1,8 @@
 from flask_wtf import FlaskForm
-from wtforms import BooleanField, IntegerField, SelectMultipleField, SubmitField
+from wtforms import IntegerField, SelectMultipleField, SubmitField
 from wtforms.validators import InputRequired, NumberRange, Optional
+
+from ..reader import AMENITIES
 
 neighborhoods = {
     'Brooklyn': [
@@ -103,17 +105,6 @@ neighborhoods = {
     ],
 }
 
-extras = {
-    'pets': 'Pets allowed',
-    'doorman': 'Doorman',
-    'laundry': 'Laundry',
-    'elevator': 'Elevator',
-    'private_outdoor_space': 'Private outdoor space',
-    'dishwasher': 'Dishwasher',
-    'washer_dryer': 'Washer dryer',
-    'gym': 'Gym',
-}
-
 
 class SearchForm(FlaskForm):
     min_price = IntegerField(
@@ -147,13 +138,6 @@ class SearchForm(FlaskForm):
             'class': 'form-control',
         },
     )
-    no_fee = BooleanField(
-        'No fee',
-        validators=[Optional()],
-        render_kw={
-            'class': 'form-check-input',
-        },
-    )
     min_beds = IntegerField(
         'Min Beds',
         validators=[
@@ -182,7 +166,7 @@ class SearchForm(FlaskForm):
             'class': 'form-control',
         },
     )
-    baths = IntegerField(
+    min_baths = IntegerField(
         'Bathrooms',
         validators=[
             InputRequired(),
@@ -208,7 +192,7 @@ class SearchForm(FlaskForm):
     amenities = SelectMultipleField(
         'Amenities',
         default=[],
-        choices=list(extras.items()),
+        choices=list(AMENITIES.items()),
         validators=[Optional()],
         render_kw={
             'placeholder': 'Select amenities',

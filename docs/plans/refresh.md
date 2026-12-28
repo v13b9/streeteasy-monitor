@@ -9,19 +9,8 @@ safe to run, and turns the reader into a package other projects can install. The
 multi-site apartment watcher, which will drop its own copy of the reader.
 
 ## Requirements
-### 1. Reader (becomes `docs/specs/reader.md`)
-The package SHALL read StreetEasy's search results into plain listings, using nothing but `requests`.
-- *1.1 Listings*: given a results page, when it is read, then each listing has its StreetEasy ID, address,
-  unit, price, bedrooms, bathrooms, neighborhood, location, photos, move-in date, link and whether the owner listed it.
-- *1.2 Every filter*: given price, bedrooms, bathrooms, neighborhoods, amenities and no-fee, then all of them
-  are in the search address (checked live 2026-12-28).
-- *1.3 Refused once*: given one 403 or 429, then it waits 45 seconds and tries once more.
-- *1.4 Refused*: given a second refusal, or any captcha page, then it asks nothing more in that run and says
-  why. A captcha is never retried.
-- *1.5 Nothing readable*: given a page with no listings in it, then that is an error, never "no new listings".
-- *1.6 Newest first*: pages are read newest first, with a pause between them, until one adds nothing new.
-- *1.7 Reading back*: given the last listing known before a gap, then pages are read until several in a row
-  are older, within a page limit and a deadline; a read cut short says so and can be resumed.
+### 1. Reader
+Built: `docs/specs/reader.md`.
 
 ### 2. Monitor and alerts
 - *2.1 Settings file*: several named searches live in one file outside the code; a mistake in it is reported
@@ -47,6 +36,8 @@ The package SHALL read StreetEasy's search results into plain listings, using no
 - Rewriting Git history.
 
 ## Design choices
+- No no-fee filter: StreetEasy ignores it now (checked 2026-12-28).
+- Test pages are made up, not saved from StreetEasy, so no real listings or brokers are published.
 - One package, `streeteasymonitor`; the web page is an optional extra, so a project that wants only the reader
   doesn't install Flask.
 - Listings come out of the reader in its own plain form. Projects using it convert them to theirs.
@@ -60,8 +51,8 @@ The package SHALL read StreetEasy's search results into plain listings, using no
 - [x] Checks, CI, and tests that pin what the database, messaging and web page do today
 - [x] Debugger off, page served to this computer only, no fixed secret key
 ### Group 2: reader (requirement 1)
-- [ ] Package layout and the reader, with a saved results page as the test sample
-- [ ] Remove the 2024 parser and random user agents
+- [x] Package layout and the reader
+- [x] Remove the 2024 parser, random user agents and messaging every match
 ### Group 3: monitor (requirements 2 and 4)
 - [ ] Settings file, database upgrade, email alerts, cron scripts
 ### Group 4: contacting and web page (requirement 3)

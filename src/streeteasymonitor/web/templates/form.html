@@ -1,4 +1,4 @@
-<form hx-post="/" hx-validate="true" hx-target="#table" class="needs-validation" novalidate>
+<form hx-post="/" hx-validate="true" hx-target="#results" class="needs-validation" novalidate>
     {{ form.hidden_tag() }}
     <div class="row mt-2">
 
@@ -8,10 +8,6 @@
                 {{ form.min_price }}
                 <span class="input-group-text">to</span>
                 {{ form.max_price }}
-                <span class="input-group-text">No fee</span>
-                <div class="input-group-text">
-                    {{ form.no_fee }}
-                </div>
             </div>
 
             <div class="row mt-2">
@@ -25,8 +21,8 @@
                 </div>
 
                 <div class="col-5">
-                    {{ form.baths.label(style="font-weight: bold;") }}
-                    {{ form.baths }}
+                    {{ form.min_baths.label(style="font-weight: bold;") }}
+                    {{ form.min_baths }}
                 </div>
             </div>
         </div>
