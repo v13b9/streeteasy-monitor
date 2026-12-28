@@ -33,11 +33,12 @@ def test_filters(db, results, monkeypatch):
 
 def test_command(db, results, capsys):
     """monitor 2.1: prints, and stores nothing as contacted"""
-    results(page(node(1), more=False))
+    results(page(node(2, price=None), node(1), more=False))
     assert cli.main(['search']) == 0
     out = capsys.readouterr().out
+    assert '1 Example Street #2, Park Slope: price not given' in out
     assert '1 Example Street #1, Park Slope: $3,000  https://streeteasy.com/building/' in out
-    assert '1 new listings' in out
+    assert '2 new listings' in out
     assert db.get_existing_ids() == set()
 
 

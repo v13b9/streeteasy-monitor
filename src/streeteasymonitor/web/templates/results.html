@@ -16,8 +16,8 @@
         {% for listing in listings %}
         <tr>
             <td><a href="{{ listing.url }}" target="_blank" rel="noopener">{{ listing.address }}</a></td>
-            <td>{{ listing.neighborhood }}</td>
-            <td>{{ 'Studio' if listing.bedrooms == 0 else listing.bedrooms }}</td>
+            <td>{{ listing.neighborhood or '' }}</td>
+            <td>{{ 'Studio' if listing.bedrooms == 0 else listing.bedrooms if listing.bedrooms is not none }}</td>
             <td>{{ listing.price | usd }}</td>
         </tr>
         {% endfor %}

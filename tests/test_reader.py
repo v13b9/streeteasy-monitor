@@ -80,10 +80,26 @@ def test_ads():
     assert [listing.sponsored for listing in found] == [True, False]
 
 
-def test_no_street():
+@pytest.mark.parametrize(
+    ('path', 'unit', 'address'),
+    [
+        ('/building/1-example-street-brooklyn/5', '#5', '1 example street brooklyn #5'),
+        ('/building/1-example-street-brooklyn', None, '1 example street brooklyn'),
+        ('', None, ''),
+    ],
+)
+def test_no_street(path, unit, address):
     """reader 1.5: the address comes from the link"""
-    [listing], _ = parse(page(node('5', street=None, displayUnit=None, unit=None)))
-    assert listing.address == '1 example street brooklyn'
+    [listing], _ = parse(page(node(5, street='$undefined', displayUnit=unit, urlPath=path)))
+    assert listing.address == address
+
+
+def test_repeated_on_a_page(make):
+    """reader 1.4, reader 2.3: a listing that is also an ad is returned once, as itself"""
+    ad, other_ad = node(5, tier='ad'), node(7, tier='ad')
+    reader = make(page(ad, node(5), other_ad, sponsored=[ad, other_ad]), page(node(7), node(6), more=False))
+    results = reader.search(Query())
+    assert [(listing.id, listing.sponsored) for listing in results.listings] == [(5, False), (7, False), (6, False)]
 
 
 @pytest.mark.parametrize(
@@ -117,7 +133,7 @@ def test_pages(make, pauses):
     """reader 2.3: pages in order, a pause between, each listing once, stopping at the last page"""
     reader = make(page(node(3), node(2)), page(node(2), node(1), more=False))
     results = reader.search(Query(), pages=5)
-    assert (ids(results), results.pages, results.truncated) == ([3, 2, 1], 2, False)
+    assert (ids(results), results.pages, results.truncated, results.resume_page) == ([3, 2, 1], 2, False, None)
     assert [re.findall(r'page=(\d+)', url) for url in reader.session.urls] == [[], ['2']]
     assert len(pauses) == 1 and pauses[0] >= 1
     reader.search(Query(), pages=1)
@@ -131,7 +147,17 @@ def test_nothing_new_ends_the_read(make):
 
 
 @pytest.mark.parametrize(
-    'answer', ['<html></html>', page({'id': 'x'}), (404, ''), (500, '')], ids=['no data', 'odd data', '404', '500']
+    'answer',
+    [
+        '<html></html>',
+        '<script>self.__next_f.push([1,"\\x27"])</script>',
+        page({'id': 'x'}),
+        page(node(1, geoPoint=['odd'])),
+        page(node(1, photos=['odd'])),
+        (404, ''),
+        (500, ''),
+    ],
+    ids=['no data', 'bad script', 'bad listing', 'bad location', 'bad photos', '404', '500'],
 )
 def test_unreadable(make, answer):
     """reader 2.4: an unreadable page is an error, and not a refusal"""
@@ -167,8 +193,13 @@ def test_refused_once(make, pauses):
 
 @pytest.mark.parametrize(
     ('answers', 'reason'),
-    [([(403, ''), (403, '')], 'HTTP 403'), (['<div id="px-captcha">'], 'captcha page')],
-    ids=['twice', 'captcha'],
+    [
+        ([(403, ''), (403, '')], 'HTTP 403'),
+        (['<div id="px-captcha">'], 'captcha page'),
+        ([(403, '<div id="px-captcha">')], 'captcha page'),
+        ([' ' * 9000 + '<div id="px-captcha">'], 'captcha page'),
+    ],
+    ids=['twice', 'captcha', 'captcha with 403', 'captcha far down'],
 )
 def test_refused(make, answers, reason):
     """reader 3.2: nothing more is asked in this run"""
@@ -194,10 +225,35 @@ def test_reads_back_a_minimum(make):
     assert reader.search(Query(), pages=150, back_to=50, min_pages=8).pages == 8
 
 
+def test_ads_do_not_count(make):
+    """reader 4.1: a new ad on an old page doesn't keep the read going"""
+    ads = [node(900 + n) for n in range(9)]
+    reader = make(*(page(ad, node(40 - n), sponsored=[ad]) for n, ad in enumerate(ads)))
+    assert reader.search(Query(), back_to=50).pages == 3
+
+
+def test_reads_back_by_default_beyond_two_pages(make):
+    """reader 4.1: without a page limit, a read back isn't held to the usual two pages"""
+    reader = make(*(page(node(n)) for n in (90, 80, 70, 40, 39, 38, 37)))
+    assert reader.search(Query(), back_to=50).pages == 6
+
+
+def test_deadline_passes_during_the_pause(make, monkeypatch):
+    """reader 4.2: a page whose pause would end too late isn't asked for"""
+    monkeypatch.setattr(time, 'monotonic', lambda: 100.0)
+    assert make(page(node(1))).search(Query(), back_to=0, deadline=100.5).truncated
+
+
+def test_cut_short_again_keeps_its_place(make):
+    """reader 4.2: a resumed read that gets no further reports the page it was to resume from"""
+    results = make(page(node(1))).search(Query(), back_to=0, resume_page=50, deadline=time.monotonic() - 1)
+    assert (results.truncated, results.pages, results.resume_page) == (True, 1, 50)
+
+
 def test_deadline(make):
     """reader 4.2: the first page is read, then no more"""
     results = make(page(node(1))).search(Query(), pages=150, back_to=0, deadline=time.monotonic() - 1)
-    assert (ids(results), results.pages, results.truncated) == ([1], 1, True)
+    assert (ids(results), results.pages, results.truncated, results.resume_page) == ([1], 1, True, 1)
 
 
 def test_resume(make):

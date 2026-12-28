@@ -20,7 +20,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             search()
     except ModuleNotFoundError as error:
-        print(f'{error.name} is missing. Install the app too: pip install "streeteasy-monitor[app]"', file=sys.stderr)
+        print(f'{error.name} is missing. Install the app too, as the README shows.', file=sys.stderr)
         return 1
     except ReadError as error:
         print(error, file=sys.stderr)
@@ -35,5 +35,6 @@ def search() -> None:
 
     listings = find_new(Config.search, Database())
     for listing in listings:
-        print(f'{listing.address}, {listing.neighborhood}: ${listing.price:,}  {listing.url}')
+        price = 'price not given' if listing.price is None else f'${listing.price:,}'
+        print(f'{listing.address}, {listing.neighborhood}: {price}  {listing.url}')
     print(f'{len(listings)} new listings')

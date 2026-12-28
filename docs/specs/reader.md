@@ -15,10 +15,11 @@
   - **THEN** it is read like any other
 - *1.4 Ads*
   - **WHEN** a listing is sponsored
-  - **THEN** it is marked, because ads are shown whether or not they match the search
+  - **THEN** it is marked, because ads are shown whether or not they match the search; a listing shown both ways
+    counts as a listing, not an ad
 - *1.5 No street*
   - **WHEN** a listing has no street
-  - **THEN** its address comes from its link
+  - **THEN** the street comes from its link
 
 ## 2. Searching
 - *2.1 Filters*
@@ -46,10 +47,12 @@
 ## 4. Reading back over a gap
 - *4.1 Far enough*
   - **WHEN** the newest listing known before the gap is given
-  - **THEN** pages are read until three in a row hold only older ones, and never fewer than a given minimum
+  - **THEN** pages are read until three in a row hold only older ones, ads aside, and never fewer than a given
+    minimum or more than a limit (150 unless told)
 - *4.2 Out of time*
   - **WHEN** the deadline passes
-  - **THEN** no further page is read, and the results say they were cut short and at which page
+  - **THEN** no further page is read, and the results say they were cut short and which page to carry on from, never one
+    before the page this read was to resume from
 - *4.3 Carrying on*
   - **WHEN** a read is resumed from a page
   - **THEN** the three newest pages are read, then on from three pages before that one

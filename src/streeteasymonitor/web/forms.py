@@ -114,7 +114,6 @@ class SearchForm(FlaskForm):
             NumberRange(
                 min=0,
                 max=10000,
-                message=('test'),
             ),
         ],
         render_kw={

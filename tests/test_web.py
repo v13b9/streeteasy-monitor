@@ -66,6 +66,12 @@ def test_invalid_form(client, searches):
     assert searches == []
 
 
+def test_out_of_range(client, searches):
+    """web 1.3: says which values are allowed"""
+    assert 'Min Price: Number must be between 0 and' in post(client, **FORM | {'min_price': 99999}).text
+    assert searches == []
+
+
 def test_search_fails(client, monkeypatch):
     """web 1.4: the reason is shown"""
 

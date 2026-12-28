@@ -41,6 +41,7 @@ RETRY_AFTER = 45.0  # seconds before the one second try after a refusal
 
 NEWEST_PAGES = 3  # always read before resuming an earlier read
 RESUME_OVERLAP = 3  # pages read again when resuming: listings taken down since then move the rest up
+BACK_PAGES = 150  # the furthest a read back goes unless told
 OLD_PAGES = 3  # pages in a row with only older listings that end a read back
 
 _SCRIPT = re.compile(r'self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)')
@@ -114,6 +115,7 @@ class Results:
     listings: list[Listing] = field(default_factory=list)
     pages: int = 0  # the last page read
     truncated: bool = False  # the deadline ended the read before it got far enough back
+    resume_page: int | None = None  # if truncated: the page to carry on from next time
 
 
 class Reader:
@@ -129,7 +131,7 @@ class Reader:
     def search(
         self,
         query: Query,
-        pages: int = 2,
+        pages: int | None = None,
         *,
         back_to: int | None = None,
         min_pages: int = 0,
@@ -137,36 +139,42 @@ class Reader:
         resume_page: int | None = None,
         timeout: float = 25,
     ) -> Results:
-        """Read up to `pages` pages, newest first, stopping where the results end.
+        """Read up to `pages` pages (2 unless told), newest first, stopping where the results end.
 
         To read back over a gap, give `back_to`, the newest listing ID known before it: reading then stops
-        once several pages in a row hold only older ones, but not before `min_pages`, and `pages` is only a
-        limit. No page after the first is asked for once `time.monotonic()` passes `deadline`; the results
-        are then marked truncated, and `resume_page` carries on from their last page next time.
+        once several pages in a row hold only older ones, but not before `min_pages`, and never goes past
+        `pages` (then 150 unless told). No page after the first is asked for once `time.monotonic()` passes
+        `deadline`; the results are then truncated, and passing their `resume_page` next time carries on.
 
         Raises Blocked if StreetEasy refuses, ReadError if a page can't be read or has no listings.
         """
         results = Results()
-        seen: set[int] = set()
+        found: dict[int, Listing] = {}
         old_pages = 0
-        for page in _page_numbers(pages, resume_page):
+        for page in _page_numbers(pages or (2 if back_to is None else BACK_PAGES), resume_page):
             if page > 1:
-                if deadline is not None and time.monotonic() >= deadline:
-                    results.truncated = True
-                    break
                 # A long read goes slower.
-                self.sleep(random.uniform(1.0, 2.5) if page <= 6 else random.uniform(3.0, 6.0))
-            found, more = parse(self._get(query.url(page), timeout))
+                pause = random.uniform(1.0, 2.5) if page <= 6 else random.uniform(3.0, 6.0)
+                if deadline is not None and time.monotonic() + pause >= deadline:
+                    results.truncated = True
+                    results.resume_page = max(results.pages, resume_page or 0)
+                    break
+                self.sleep(pause)
+            listings, more = parse(self._get(query.url(page), timeout))
             results.pages = page
-            new = [listing for listing in found if listing.id not in seen]
-            seen.update(listing.id for listing in new)
-            results.listings += new
+            new = {listing.id for listing in listings} - found.keys()
+            for listing in listings:
+                # A listing can also be shown as an ad; the listing itself wins.
+                if listing.id not in found or found[listing.id].sponsored:
+                    found[listing.id] = listing
             if not new or not more:
                 break
             if back_to is not None:
-                old_pages = old_pages + 1 if max(listing.id for listing in new) < back_to else 0
+                newest = max((listing.id for listing in listings if not listing.sponsored), default=0)
+                old_pages = old_pages + 1 if newest < back_to else 0
                 if old_pages >= OLD_PAGES and page >= min_pages:
                     break
+        results.listings = list(found.values())
         return results
 
     def _get(self, url: str, timeout: float) -> str:
@@ -175,17 +183,17 @@ class Reader:
         if self.blocked:
             raise Blocked(f'streeteasy blocked: skipped, {self.blocked} earlier this run')
         response = self._request(url, timeout)
-        if response.status_code in REFUSALS:
+        if response.status_code in REFUSALS and not _is_captcha(response):
             self.sleep(RETRY_AFTER)
             response = self._request(url, timeout)
-        if response.status_code in REFUSALS:
-            self.blocked = f'HTTP {response.status_code}'
-        elif response.status_code != 200:
-            raise ReadError(f'streeteasy fetch failed: HTTP {response.status_code}')
-        elif 'px-captcha' in response.text[:3000].lower():
+        if _is_captcha(response):
             self.blocked = 'captcha page'
+        elif response.status_code in REFUSALS:
+            self.blocked = f'HTTP {response.status_code}'
         if self.blocked:
             raise Blocked(f'streeteasy blocked: {self.blocked}')
+        if response.status_code != 200:
+            raise ReadError(f'streeteasy fetch failed: HTTP {response.status_code}')
         self._pages[url] = response.text
         return response.text
 
@@ -196,6 +204,10 @@ class Reader:
             raise ReadError(f'streeteasy fetch failed: {error}') from error
 
 
+def _is_captcha(response: requests.Response) -> bool:
+    return 'px-captcha' in response.text.lower()
+
+
 @cache
 def areas() -> dict[str, int]:
     """StreetEasy's area names and their IDs."""
@@ -204,31 +216,30 @@ def areas() -> dict[str, int]:
 
 def parse(html: str) -> tuple[list[Listing], bool]:
     """The listings on a results page, and whether another page follows."""
-    text = ''.join(json.loads(script[1]) for script in _SCRIPT.finditer(html))
-    start = text.find('"listingData":{')
-    if start < 0:
-        raise ReadError('streeteasy: no listings found on the page; its layout may have changed')
     try:
+        text = ''.join(json.loads(script[1]) for script in _SCRIPT.finditer(html))
+        start = text.find('"listingData":{')
+        if start < 0:
+            raise ReadError('streeteasy: no listings found on the page; its layout may have changed')
         data = _JSON.raw_decode(text, text.index('{', start))[0]
         listings = [_listing(edge, text) for edge in data['edges']]
-        more = bool(data['pageInfo']['hasNextPage'])
-    except (ValueError, KeyError, TypeError) as error:
+        return listings, bool(data['pageInfo']['hasNextPage'])
+    except (AttributeError, KeyError, TypeError, ValueError) as error:
         raise ReadError(f"streeteasy: the page's listings couldn't be read ({error!r})") from error
-    return listings, more
 
 
 def _listing(edge: dict[str, Any], text: str) -> Listing:
-    node = edge['node']
-    place = _value(node.get('geoPoint'), text) or {}
-    photos = (_value(photo, text) for photo in _value(node.get('photos'), text) or [])
+    node = {name: _value(value, text) for name, value in edge['node'].items()}
+    place = node.get('geoPoint') or {}
+    photos = (_value(photo, text) for photo in node.get('photos') or [])
     path = node.get('urlPath') or ''
-    address = f'{node.get("street") or ""} {node.get("displayUnit") or node.get("unit") or ""}'.strip()
+    # A few listings have no street; their link, /building/<street>/<unit>, says where they are.
+    street = node.get('street') or ' '.join(path.split('/')[2:3]).replace('-', ' ')
     baths = node.get('fullBathroomCount')
     return Listing(
         id=int(node['id']),
         url=SITE + path,
-        # A few listings have no street; the building's part of the link says where it is.
-        address=address or path.strip('/').split('/')[-2:][0].replace('-', ' '),
+        address=f'{street} {node.get("displayUnit") or node.get("unit") or ""}'.strip(),
         neighborhood=node.get('areaName'),
         price=node.get('price'),
         bedrooms=node.get('bedroomCount'),

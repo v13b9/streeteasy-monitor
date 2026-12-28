@@ -4,7 +4,8 @@ CRON_FILE="cron.dat"
 LOG_FILE="cron.log"
 
 # find and set absolute paths
-COMMAND="$(which streeteasy-monitor) search"
+PROGRAM="$(command -v streeteasy-monitor)" || { echo "streeteasy-monitor not found: activate its virtual environment first" >&2; exit 1; }
+COMMAND="$PROGRAM search"
 LOG_PATH="$PWD/$LOG_FILE"
 
 # set schedule
