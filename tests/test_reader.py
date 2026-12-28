@@ -35,7 +35,7 @@ def test_listing():
         photos=[{'url': 'https://photos/1'}, {'url': 'https://photos/2'}],
         sourceType='OWNER',
     )
-    [listing], more = parse(page(full))
+    [listing], more, _ = parse(page(full))
     assert more
     assert listing == Listing(
         id=7,
@@ -59,24 +59,66 @@ def test_listing():
 def test_references():
     """reader 1.2: "$2a" is the line starting 2a:, not one that only ends that way"""
     extra = '12a:{"latitude":1}\n2a:{"latitude":40.6,"longitude":-73.9}\n2b:["$2c",null]\n2c:{"url":"https://photos/1"}'
-    [listing], _ = parse(page(node(1, geoPoint='$2a', photos='$2b'), extra=extra))
+    [listing], *_ = parse(page(node(1, geoPoint='$2a', photos='$2b'), extra=extra))
     assert (listing.latitude, listing.longitude) == (40.6, -73.9)
     assert listing.photos == ('https://photos/1',)
-    [listing], _ = parse(page(node(1, geoPoint='$99', photos='$undefined')))
+    [listing], *_ = parse(page(node(1, geoPoint='$99', photos='$undefined')))
     assert (listing.latitude, listing.photos) == (None, ())
+
+
+def test_references_after_text():
+    """reader 1.2: a stored text has a length instead of a line end, and may look like something stored"""
+    text = 'Café 2a:{"latitude":1}\n2a:{"latitude":2} abed'
+    extra = f'1f:T{len(text.encode()):x},{text}2a:{{"latitude":40.6,"longitude":-73.9}}\n'
+    [listing], *_ = parse(page(node(1, geoPoint='$2a'), extra=extra))
+    assert (listing.latitude, listing.longitude) == (40.6, -73.9)
+
+
+@pytest.mark.parametrize(
+    'odd',
+    [
+        {'geoPoint': 'x'},
+        {'geoPoint': [1]},
+        {'geoPoint': {'latitude': '40.6', 'longitude': -73.9}},
+        {'geoPoint': {'latitude': 40.6}},
+        {'geoPoint': '$2a'},
+        {'photos': {'url': 'x'}},
+        {'photos': ['x', None, {'url': 5}]},
+        {'photos': 5},
+    ],
+)
+def test_odd_details(odd):
+    """reader 1.6: the listing is read without them"""
+    [listing], _, skipped = parse(page(node(1, **odd), extra='2a:{broken'))
+    assert (listing.id, listing.latitude, listing.photos, skipped) == (1, None, (), 0)
+
+
+@pytest.mark.parametrize('odd', [{'price': '3000'}, {'price': True}, {'bedroomCount': '1'}, {'areaName': 5}])
+def test_odd_listing_is_left_out(odd):
+    """reader 1.6: a price or room count that isn't a number can't be compared with a search"""
+    found, _, skipped = parse(page(node(1, **odd), node(2, price=None, bedroomCount=None)))
+    assert ([listing.id for listing in found], skipped) == ([2], 1)
+
+
+def test_odd_listing(make):
+    """reader 1.6: one that can't be read is left out and counted"""
+    results = make(page(node(1), node('x')), page(node(3), node(4, urlPath=5), more=False)).search(Query())
+    assert (ids(results), results.skipped) == ([1, 3], 2)
+    with pytest.raises(ReadError, match='listings'):
+        parse(page(node('x'), node('y')))
 
 
 def test_long_listing_and_quotes():
     """reader 1.3: length and quotes don't matter"""
     photos = [{'url': f'https://photos/{n}', 'description': 'The "big" {room}' * 10} for n in range(200)]
-    found, _ = parse(page(node(1, photos=photos), node(2)))
+    found, *_ = parse(page(node(1, photos=photos), node(2)))
     assert [(listing.id, len(listing.photos)) for listing in found] == [(1, 200), (2, 0)]
 
 
 def test_ads():
     """reader 1.4: ads are marked"""
     ad = node(1)
-    found, _ = parse(page(ad, node(2), sponsored=[ad]))
+    found, *_ = parse(page(ad, node(2), sponsored=[ad]))
     assert [listing.sponsored for listing in found] == [True, False]
 
 
@@ -90,7 +132,7 @@ def test_ads():
 )
 def test_no_street(path, unit, address):
     """reader 1.5: the address comes from the link"""
-    [listing], _ = parse(page(node(5, street='$undefined', displayUnit=unit, urlPath=path)))
+    [listing], *_ = parse(page(node(5, street='$undefined', displayUnit=unit, urlPath=path)))
     assert listing.address == address
 
 
@@ -152,12 +194,10 @@ def test_nothing_new_ends_the_read(make):
         '<html></html>',
         '<script>self.__next_f.push([1,"\\x27"])</script>',
         page({'id': 'x'}),
-        page(node(1, geoPoint=['odd'])),
-        page(node(1, photos=['odd'])),
         (404, ''),
         (500, ''),
     ],
-    ids=['no data', 'bad script', 'bad listing', 'bad location', 'bad photos', '404', '500'],
+    ids=['no data', 'bad script', 'bad listing', '404', '500'],
 )
 def test_unreadable(make, answer):
     """reader 2.4: an unreadable page is an error, and not a refusal"""

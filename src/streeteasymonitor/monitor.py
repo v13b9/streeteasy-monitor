@@ -51,6 +51,8 @@ def _run(search: Search, db: Database, reader: Reader) -> None:
     before = db.newest(key)
     first = before is None
     results = reader.search(search.query, FIRST_PAGES if first else MOST_PAGES, back_to=before)
+    if results.skipped:
+        print(f"{search.name}: {results.skipped} listings couldn't be read")
     found = [listing for listing in results.listings if not listing.sponsored]
     newest = max([listing.id for listing in found] + [before or 0])
     db.record(key, newest, found, [] if first else [listing for listing in found if search.wants(listing)])

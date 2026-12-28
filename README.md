@@ -50,7 +50,7 @@ with `crontab -e`.
 
 ### Use the reader in your own project
 ```bash
-$ pip install "git+https://github.com/v13b9/streeteasy-monitor@v1.0.0"
+$ pip install "git+https://github.com/v13b9/streeteasy-monitor@v1.1.0"
 ```
 ```python
 from streeteasymonitor.reader import Query, Reader
