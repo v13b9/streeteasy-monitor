@@ -5,7 +5,6 @@ cd "$(dirname "$0")/.."
 run=(uv run --frozen --all-extras)
 
 uv sync --frozen --all-extras -q
-bash -n cron/*.sh
 "${run[@]}" ruff check .
 "${run[@]}" ruff format --check .
 "${run[@]}" ty check

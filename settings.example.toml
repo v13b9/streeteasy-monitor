@@ -1,0 +1,24 @@
+# Copy this file to settings.toml and edit it.
+
+# Without this section, new listings are printed instead of emailed.
+# The password goes in the .env file, as SMTP_PASSWORD. Gmail needs an app password:
+# https://myaccount.google.com/apppasswords
+# [email]
+# to = "you@example.com"
+# user = "you@gmail.com"
+# host = "smtp.gmail.com"
+# port = 465
+
+# Add as many searches as you like. Everything but the name is optional.
+[[search]]
+name = "Brownstone Brooklyn"
+areas = ["Carroll Gardens", "Cobble Hill", "Park Slope"]
+min_price = 2000
+max_price = 4500
+min_beds = 1
+max_beds = 2
+min_baths = 1
+# pets, doorman, laundry, elevator, private_outdoor_space, dishwasher, washer_dryer, gym
+amenities = ["pets"]
+# Leave out listings whose address or neighborhood contains one of these.
+skip = ["Atlantic Avenue"]

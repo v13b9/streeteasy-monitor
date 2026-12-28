@@ -1,28 +1,28 @@
 import os
 import secrets
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import timeago
 from flask import Flask, render_template
 from flask_bootstrap import Bootstrap5
 
 from ..database import Database
-from ..monitor import find_new
-from ..reader import Query, ReadError
+from ..reader import Query, Reader, ReadError
 from .forms import SearchForm
 
 PORT = 8002
 
 
-def run() -> None:
-    create_app().run(host='127.0.0.1', port=PORT, debug=False)
+def run(folder: Path) -> None:
+    create_app(folder).run(host='127.0.0.1', port=PORT, debug=False)
 
 
-def create_app() -> Flask:
+def create_app(folder: Path) -> Flask:
     app = Flask(__name__)
     app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
     Bootstrap5(app)
-    db = Database()
+    db = Database(folder / 'data' / 'db.sqlite3')
 
     @app.template_filter()
     def usd(value: float | None) -> str:
@@ -37,7 +37,7 @@ def create_app() -> Flask:
 
     @app.get('/')
     def index() -> str:
-        return render_template('index.html', form=SearchForm(), contacted=db.get_listings_sorted())
+        return render_template('index.html', form=SearchForm(), contacted=db.contacted())
 
     @app.post('/')
     def search() -> str:
@@ -47,8 +47,11 @@ def create_app() -> Flask:
             return render_template('results.html', problem=' '.join(problems))
         query = Query(**{name: value for name, value in form.data.items() if name not in ('csrf_token', 'submit')})
         try:
-            return render_template('results.html', listings=find_new(query, db))
+            found = Reader().search(query).listings
         except ReadError as error:
             return render_template('results.html', problem=str(error))
+        contacted = {row['listing_id'] for row in db.contacted()}
+        new = [listing for listing in found if not listing.sponsored and str(listing.id) not in contacted]
+        return render_template('results.html', listings=new)
 
     return app

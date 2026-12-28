@@ -13,12 +13,7 @@ multi-site apartment watcher, which will drop its own copy of the reader.
 Built: `docs/specs/reader.md`.
 
 ### 2. Monitor and alerts
-- *2.1 Settings file*: several named searches live in one file outside the code; a mistake in it is reported
-  by name before anything is fetched.
-- *2.2 First run*: a new search records what is already listed without emailing it.
-- *2.3 New listings*: later runs email each new listing once, with a link.
-- *2.4 Email fails*: the listings stay unsent and go out with the next run.
-- *2.5 One search fails*: the others still run, and the command exits non-zero.
+Built: `docs/specs/monitor.md` and `docs/specs/settings.md`.
 
 ### 3. Contacting
 - *3.1 Only on request*: a message is sent only when someone presses Contact on one listing.
@@ -27,7 +22,7 @@ Built: `docs/specs/reader.md`.
 - *3.4 Phone is optional* (StreetEasy's form says so, checked 2026-12-28).
 
 ### 4. Upgrade
-- *4.1 Old database*: an existing database is upgraded in place, and its contacted listings stay contacted.
+Built: `docs/specs/storage.md`.
 
 ## Out of scope
 - Other listing sites, matching across sites, and automatic messaging of every match.
@@ -54,7 +49,8 @@ Built: `docs/specs/reader.md`.
 - [x] Package layout and the reader
 - [x] Remove the 2024 parser, random user agents and messaging every match
 ### Group 3: monitor (requirements 2 and 4)
-- [ ] Settings file, database upgrade, email alerts, cron scripts
+- [x] Settings file, database upgrade, email alerts
+- [x] Remove the cron scripts: starting or stopping them replaced the user's whole crontab
 ### Group 4: contacting and web page (requirement 3)
 - [ ] Contact button, refreshed page and README, tag v1.0.0
 ### Group 5: in the apartment watcher
